@@ -27,8 +27,13 @@ export default {
     toggleDetail(key) {
       this.$set(this.details, key, !this.details[key]);
     },
+    limitLabel(group) {
+      if (group.key === "overflow1") return this.$t("analysis.limits.overflow.first");
+      if (group.key === "overflow2") return this.$t("analysis.limits.overflow.second");
+      return this.$t(`analysis.limits.${group.key}`);
+    },
     lossText(loss) {
-      return loss === null ? "zero output" : `−${format(loss, 2, 2)} OoM`;
+      return loss === null ? this.$t("analysis.limits.endpoint.zero") : `−${format(loss, 2, 2)} OoM`;
     },
   }
 };
@@ -36,10 +41,10 @@ export default {
 
 <template>
   <div class="c-gameplay-limits">
-    <div v-if="snapshot.groups.length" class="c-gameplay-limit-bar" aria-label="Retained output and production losses">
+    <div v-if="snapshot.groups.length" class="c-gameplay-limit-bar" :aria-label="$t('analysis.limits.bar')">
       <div v-for="(share, index) in snapshot.shares" :key="index"
         :style="{ height: `${100 * share}%` }" :class="{ 'c-gameplay-limit-loss': index > 0 }"
-        :title="$legacyText(index === 0 ? 'Retained output (OoM)' : snapshot.groups[index - 1].label)">
+        :title="index === 0 ? $t('analysis.limits.retained') : limitLabel(snapshot.groups[index - 1])">
         <i :class="index === 0 ? 'fas fa-arrow-up' : 'fas fa-arrow-down'" />
       </div>
     </div>
@@ -50,17 +55,20 @@ export default {
       <span v-else>{{ $t('analysis.limits.none') }}</span>
     </button>
     <div v-if="expanded" class="c-gameplay-limits-body">
-      <p>{{ $t("analysis.limits.explanation", { endpoint: $legacyText(snapshot.endpoint) }) }}</p>
+      <p>{{ $t("analysis.limits.explanation", { endpoint: $t('analysis.limits.endpoint.' + resourceKey.toLowerCase()) }) }}</p>
       <div v-if="!snapshot.groups.length">{{ $t('analysis.limits.noBinding') }}</div>
       <div v-for="group in snapshot.groups" :key="group.key" class="c-gameplay-limit-row">
         <button type="button" class="c-gameplay-limit-row-title" :aria-expanded="!!details[group.key]"
           @click="toggleDetail(group.key)">
           <i :class="details[group.key] ? 'far fa-minus-square' : 'far fa-plus-square'" />
-          <b>{{ $legacyText(_s(group.label)) }}</b>
-          <span>{{ $legacyText(_s(group.tiers.length)) }} tier(s); {{ $legacyText(_s(group.zero ? 'includes zero output' : lossText(group.combinedOoM))) }}</span>
+          <b>{{ limitLabel(group) }}</b>
+          <span>{{ $t('analysis.limits.count', {
+            count: group.tiers.length,
+            loss: group.zero ? $t('analysis.limits.endpoint.includesZero') : lossText(group.combinedOoM)
+          }) }}</span>
         </button>
         <div v-if="details[group.key]" class="c-gameplay-limit-tiers">
-          <div v-if="group.threshold">Threshold: {{ $legacyText(_s(format(group.threshold, 2, 2))) }}</div>
+          <div v-if="group.threshold">{{ $t('analysis.limits.threshold', { value: format(group.threshold, 2, 2) }) }}</div>
           <div v-for="tier in group.tiers" :key="tier.tier" class="c-gameplay-limit-tier">
             <b>{{ $legacyText(_s(resourceKey)) }}{{ $legacyText(_s(tier.tier)) }}: {{ $legacyText(_s(lossText(tier.loss))) }}</b>
             <span>{{ $legacyText(_s(format(tier.before, 2, 2))) }} → {{ $legacyText(_s(format(tier.after, 2, 2))) }}</span>

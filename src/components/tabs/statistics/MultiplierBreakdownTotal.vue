@@ -31,10 +31,17 @@ export default {
   methods: {
     update() {
       const resource = this.resource;
-      const name = resource.name;
+      if (["AD_total", "ID_total", "TD_total"].includes(resource.key)) {
+        const kind = resource.key.slice(0, 2);
+        const product = this.$t("analysis.dimension.mult", { resource: kind });
+        const production = kind === "AD" ? "" : ` · ${this.$legacyText(resource.name)} ${resource.displayOverride}`;
+        this.text = `${product} ${formatX(resource.mult, 2, 2)}${production}`;
+        return;
+      }
+      const name = this.$legacyText(resource.name);
       const override = resource.displayOverride;
       if (override) {
-        this.text = `${name}: ${override}`;
+        this.text = `${name}: ${this.$legacyText(override)}`;
         return;
       }
       const transform = resource.getTransform(false, this.valueMode);
@@ -58,5 +65,5 @@ export default {
 </script>
 
 <template>
-  <span>{{ $legacyText(_s(text)) }}</span>
+  <span>{{ text }}</span>
 </template>

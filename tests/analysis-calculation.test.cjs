@@ -141,3 +141,51 @@ test('neutral glyph transforms are hidden even in the exponent view', () => {
   const instance = panel([row], 'exponent');
   assert.equal(instance.shouldShowEntry(row), false);
 });
+
+test('direct shares retain signs across exponent towers even when the bar width underflows', () => {
+  const rows = ['ee400', 'ee800', 'ee410'].map((value, i) => {
+    const row = entry('factor' + i, 1);
+    Object.assign(row.data, { hasTransform: true, transformType: 'multiply',
+      transformBefore: i === 2 ? new Decimal(value) : DC.D1,
+      transformAfter: i === 2 ? DC.D1 : new Decimal(value) });
+    return row;
+  });
+  const instance = panel(rows);
+  instance.usesOrdered = true;
+  instance.calculatePercents();
+  assert.equal(instance.percentList[0], 0);
+  assert.ok(instance.directShares[0].gt(0));
+  assert.ok(instance.directShares[2].lt(0));
+  assert.ok(instance.directShares[0].log10().eq(-400));
+  instance.$t = (_, values) => values?.impact;
+  assert.match(instance.orderedEntryString(0), /<0\.1%/);
+  assert.match(instance.orderedEntryString(2), />−0\.1%/);
+});
+
+test('comparison distinguishes zero output, unavailable data, and equal readings', () => {
+  const instance = panel([]);
+  instance.$t = key => key;
+  assert.equal(instance.comparisonText({}), 'analysis.row.unavailable');
+  assert.equal(instance.comparisonText({ before: DC.D0, after: DC.D1 }), 'analysis.row.restored');
+  assert.equal(instance.comparisonText({ before: DC.D1, after: DC.D0 }), 'analysis.row.zero');
+  assert.equal(instance.comparisonText({ before: DC.D1, after: DC.D1 }), 'analysis.row.unchanged');
+});
+
+test('a single tier compares exponents within the stage independently of their evaluation order', () => {
+  const rows = [2, 3, 0.5].map((value, i) => {
+    const row = entry('source' + i, 1);
+    Object.assign(row.data, { hasTransform: true, transformType: 'power', transformHasValue: true,
+      transformBefore: new Decimal(100), transformAfter: new Decimal(100).pow(value), transformValue: new Decimal(value) });
+    return row;
+  });
+  const instance = panel(rows);
+  instance.usesOrdered = true;
+  instance.presentation = 'stages';
+  instance.resource.key = 'AD_stagePreDilationPowers_1';
+  instance.calculatePercents();
+  assert.ok(Math.abs(instance.percentList[0] - Math.log(2) / Math.log(6)) < 1e-12);
+  assert.ok(Math.abs(instance.percentList[2] + 1) < 1e-12);
+  instance.entries.reverse();
+  instance.calculatePercents();
+  assert.ok(Math.abs(instance.percentList[2] - Math.log(2) / Math.log(6)) < 1e-12);
+});

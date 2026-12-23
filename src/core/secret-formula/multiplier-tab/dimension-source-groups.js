@@ -55,7 +55,48 @@ function extraIcon(key, resource) {
   return MultiplierTabIcons.DIMENSION(resource);
 }
 
-function sourceTransform(resource, breakdown, tiers, sources, mode) {
+// Each source belongs to the stage where its effect is applied. Purchase
+// details describe the purchase factor and are not additional outer factors.
+function stageForRoot(root, key, resource) {
+  if (resource === "AD" && ["tierInfinityUpgrade", "breakInfinitiedMult", "timeStudy31"].includes(key)) {
+    return "stageInfinityPool";
+  }
+  if (root === "commonEffects") return "stageCommonMultipliers";
+  if (root === "tierEffects" || key === "dimboost") return "stageTierMultipliers";
+  if (["powers", "preDilationPowers"].includes(root)) return "stagePreDilationPowers";
+  if (["postDilationPowers", "voidPowers"].includes(root)) return "stagePostDilationPowers";
+  if (["slabTierLock", "slabCore", "ec11Override", "alphaProductionBypass", "traceMismatch",
+    "ec11InfinityPower", "ec11Dimboost"].includes(key)) return "stageOverrides";
+  if (["purchase", "purchases"].includes(key)) return "stagePurchases";
+  if (["decay", "slabMultiplier"].includes(key)) return "stageAdditionalMultipliers";
+  if (key === "minimum") return "stageMinimum";
+  if (["dilationGlyphPower", "dilation"].includes(key)) return "stageDilation";
+  if (key === "dilationUpgrade") return "stageDilationMultipliers";
+  if (["effarig", "vNerf", "pelleStrike"].includes(key)) return "stageRealityEffects";
+  if (key === "inflation") return "stageInflation";
+  if (["breakEternityPower", "alphaPowerNerf", "alphaPower", "achievementSurgePower",
+    "chargedNC2", "chargedNC12"].includes(key)) return "stagePostDilationPowers";
+  if (["achievement231", "etherealStars", "ethereal", "chargedNC3", "overcharge"].includes(key)) {
+    return "stageThresholdEffects";
+  }
+  if (key === "compression") return "stageCompression";
+  if (["compressionTR", "compressionBigTR", "transientUniverse"].includes(key)) return "stagePostCompression";
+  if (key === "overflow1") return "stageOverflow1";
+  if (key === "overflow2") return "stageOverflow2";
+  if (["ninthLog", "ninthDuality", "ninthSlabPower"].includes(key)) return "stageTierTransform";
+  if (["tickspeed", "timeShardGlyphPower"].includes(key)) return "stageProduction";
+  return "stageCommonMultipliers";
+}
+
+const stageOrder = [
+  "stageOverrides", "stageCommonMultipliers", "stagePurchases", "stageInfinityPool", "stageTierMultipliers",
+  "stageAdditionalMultipliers", "stageMinimum", "stagePreDilationPowers", "stageDilation",
+  "stageDilationMultipliers", "stageRealityEffects", "stageInflation", "stagePostDilationPowers",
+  "stageThresholdEffects", "stageCompression", "stagePostCompression", "stageOverflow1",
+  "stageOverflow2", "stageTierTransform", "stageProduction"
+];
+
+function sourceTransform(resource, breakdown, tiers, sources, mode, tierOnly) {
   const desired = { multiplier: "multiply", exponent: "power" }[mode] ?? null;
   const selected = tiers.map(tier => {
     const trace = breakdown.tierTrace(tier);
@@ -70,7 +111,7 @@ function sourceTransform(resource, breakdown, tiers, sources, mode) {
         step.value === undefined || !Decimal.eq(step.value, 1);
     });
     const transforms = keys.map(key => ({ tier, transform: trace[key] }));
-    return { tier, keys, transforms };
+    return { tier, keys, transforms, trace };
   }).filter(item => item.transforms.length);
   const direct = aggregateOrderedTransforms(selected.flatMap(item => item.transforms), resource, false);
   if (!direct) return null;
@@ -106,9 +147,18 @@ function sourceTransform(resource, breakdown, tiers, sources, mode) {
   // removals is incorrect when sources interact (TS31, purchase powers, softcaps).
   let final;
   const getFinal = () => {
-    final ??= aggregateOrderedTransforms(selected.map(item => ({ tier: item.tier, transform: {
+    if (final) return final;
+    if (tierOnly) {
+      const item = selected[0];
+      final = {
+        finalWith: item.trace.finalWithMultiplier ?? item.trace.finalWithProduction,
+        finalWithout: breakdown.evaluate(item.tier, new Set(item.keys)),
+      };
+      return final;
+    }
+    final = aggregateOrderedTransforms(selected.map(item => ({ tier: item.tier, transform: {
       type: "formula", before: 1, after: 1,
-      finalWith: breakdown.evaluate(item.tier),
+      finalWith: item.trace.finalWithMultiplier ?? item.trace.finalWithProduction,
       finalWithout: breakdown.evaluate(item.tier, new Set(item.keys)),
     } })), resource, true);
     return final;
@@ -136,9 +186,10 @@ export function installDimensionSourceGroups(resource, values, tree) {
     const children = tree[key]?.[0];
     return children?.length ? children.flatMap(flatten) : [key];
   }
-  const leaves = roots.flatMap(flatten);
+  const leaves = roots.flatMap(root => flatten(root).map(leaf => ({ leaf, root: root.split("_")[1] })));
   const categories = new Map();
-  for (const leaf of leaves) {
+  const stages = new Map();
+  for (const { leaf, root } of leaves) {
     const prop = leaf.split("_")[1];
     const source = values[prop].sourceKey ?? prop;
     const category = categoryFor(source);
@@ -148,6 +199,10 @@ export function installDimensionSourceGroups(resource, values, tree) {
     if (!categories.has(category)) categories.set(category, { legacy, icon, leaves: [], sources: [] });
     categories.get(category).leaves.push(leaf);
     categories.get(category).sources.push(source);
+    const stage = stageForRoot(root, source, resource);
+    if (!stages.has(stage)) stages.set(stage, { leaves: [], sources: [] });
+    stages.get(stage).leaves.push(leaf);
+    stages.get(stage).sources.push(source);
   }
   const categoryKeys = [];
   const originalOrder = ["purchase", "dimboost", "sacrifice", "achievementMult", "achievement", "infinityUpgrade",
@@ -157,10 +212,8 @@ export function installDimensionSourceGroups(resource, values, tree) {
     const index = originalOrder.indexOf(category);
     return index < 0 ? originalOrder.length : index;
   };
-  for (const [category, group] of [...categories].sort(([a], [b]) => order(a) - order(b))) {
-    const prop = `source${category}`;
+  function installGroup(prop, group, name, icon) {
     const key = `${prefix}${prop}`;
-    categoryKeys.push(key);
     const caches = new Map();
     const transform = tier => {
       const cacheKey = tier ?? 0;
@@ -170,25 +223,53 @@ export function installDimensionSourceGroups(resource, values, tree) {
         const modes = new Map();
         return { forMode: mode => {
           if (!modes.has(mode)) modes.set(mode,
-            sourceTransform(resource, breakdowns[resource], tiers, group.sources, mode));
+            sourceTransform(resource, breakdowns[resource], tiers, group.sources, mode, Boolean(tier)));
           return modes.get(mode);
         } };
       }));
       return caches.get(cacheKey)();
     };
     values[prop] = {
-      name: group.legacy?.name ?? ({ void: "Void and Divinity powers", ra: "Ra powers",
-        singularity: "Singularity milestones" }[category] ?? original[group.leaves[0].split("_")[1]].name),
-      icon: group.icon, isActive: true, isOrdered: true, transformValue: transform,
+      name, icon, isActive: true, isOrdered: true, transformValue: transform,
     };
     tree[key] = [group.leaves];
     for (let tier = 1; tier <= tierCount; tier++) tree[`${key}_${tier}`] = [group.leaves.map(leaf => `${leaf}_${tier}`)];
+    return key;
   }
+  for (const [category, group] of [...categories].sort(([a], [b]) => order(a) - order(b))) {
+    const name = group.legacy?.name ?? ({ void: "Void and Divinity powers", ra: "Ra powers",
+      singularity: "Singularity milestones" }[category] ?? original[group.leaves[0].split("_")[1]].name);
+    categoryKeys.push(installGroup(`source${category}`, group, name, group.icon));
+  }
+  const orderForResource = [...stageOrder];
+  if (resource !== "AD") {
+    orderForResource.splice(orderForResource.indexOf("stageTierMultipliers"), 1);
+    orderForResource.splice(orderForResource.indexOf("stagePurchases"), 0, "stageTierMultipliers");
+  }
+  const stageKeys = orderForResource.filter(stage => stages.has(stage)).map(stage => {
+    const group = stages.get(stage);
+    const names = {
+      stageOverrides: "Overrides", stageCommonMultipliers: "Common multipliers",
+      stageInfinityPool: "Infinity upgrades and Time Study 31",
+      stageTierMultipliers: "Tier multipliers", stagePurchases: "Purchases",
+      stageAdditionalMultipliers: "Additional multipliers", stageMinimum: "Minimum multiplier",
+      stagePreDilationPowers: "Powers before dilation", stageDilation: "Dilation",
+      stageDilationMultipliers: "Dilation multipliers", stageRealityEffects: "Reality effects",
+      stageInflation: "Inflation", stagePostDilationPowers: "Powers after dilation",
+      stageThresholdEffects: "Threshold effects", stageCompression: "Compression",
+      stagePostCompression: "Effects after compression", stageOverflow1: "First overflow",
+      stageOverflow2: "Second overflow", stageTierTransform: "Tier transformation",
+      stageProduction: "Production effects",
+    };
+    return installGroup(stage, group, names[stage], MultiplierTabIcons.DIMENSION(resource));
+  });
   tree[`${resource}_total`][0] = categoryKeys;
   tree[`${resource}_total`][2] = categoryKeys;
+  tree[`${resource}_total`][3] = stageKeys;
   for (let tier = 1; tier <= tierCount; tier++) {
     const base = resource === "AD" ? [] : [`${resource}_baseAmount_${tier}`];
     tree[`${resource}_total_${tier}`][0] = [...base, ...categoryKeys.map(key => `${key}_${tier}`)];
     tree[`${resource}_total_${tier}`][1] = [...base, ...categoryKeys.map(key => `${key}_${tier}`)];
+    tree[`${resource}_total_${tier}`][2] = [...base, ...stageKeys.map(key => `${key}_${tier}`)];
   }
 }

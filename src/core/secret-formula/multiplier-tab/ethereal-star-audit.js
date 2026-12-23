@@ -11,7 +11,7 @@ const STAR_BY_RESOURCE = {
 };
 
 export function starResourceForEntry(key) {
-  const match = /^(AD_etherealStars|ID_etherealOrdered|TD_etherealOrdered)(?:_([1-9]))?$/u.exec(key);
+  const match = /^(AD_etherealStars|ID_etherealOrdered|TD_etherealOrdered|AD_sourceetherealStars|ID_sourceethereal|TD_sourceethereal)(?:_([1-9]))?$/u.exec(key);
   if (!match) return null;
   return { resource: match[1].slice(0, 2), tier: match[2] ? Number(match[2]) : null };
 }
@@ -31,18 +31,16 @@ function logDifference(withValue, withoutValue) {
 function endpoint(resource, overrideMultiplier) {
   const realSeconds = new Decimal(getGameSpeedupForDisplay());
   if (resource === "AD") {
-    const first = AntimatterDimension(1);
-    const firstProduction = overrideMultiplier
-      ? first.productionPerSecondWithMultiplier(overrideMultiplier(1))
-      : first.productionPerSecond;
-    const secondProduction = NormalChallenge(12).isRunning
-      ? (overrideMultiplier
-        ? AntimatterDimension(2).productionPerSecondWithMultiplier(overrideMultiplier(2))
-        : AntimatterDimension(2).productionPerSecond)
+    const steps = [];
+    const firstProduction = AntimatterDimension(1).productionPerSecondWithMultiplier(overrideMultiplier?.(1), steps);
+    const inNC12 = NormalChallenge(12).isRunning;
+    const secondProduction = inNC12
+      ? AntimatterDimension(2).productionPerSecondWithMultiplier(overrideMultiplier?.(2))
       : DC.D0;
     return {
+      capped: !inNC12 && steps.some(step => step.type === "hardcap" && step.before.gt(step.after)),
       label: LHC.voidRunning ? "Displayed AM/sec (Void tick gain differs)" : "AM/sec",
-      value: firstProduction.plus(secondProduction).times(realSeconds),
+      value: firstProduction.times(realSeconds).plus(secondProduction.times(realSeconds)),
     };
   }
   const first = resource === "ID" ? InfinityDimension(1) : TimeDimension(1);
@@ -87,6 +85,8 @@ export function auditEtherealStar(resource, tier = null) {
     ? star.producer(n).multiplier
     : withoutStarMultiplier(resource, n)));
   return {
+    resource,
+    capped: current.capped && without.capped && current.value.eq(without.value),
     color: star.color,
     count: player.endgame.ethereal.stars[star.color],
     grayBoost: Ethereal.starBoost,

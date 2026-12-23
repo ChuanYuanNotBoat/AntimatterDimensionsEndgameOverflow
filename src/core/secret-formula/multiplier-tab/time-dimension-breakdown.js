@@ -378,6 +378,7 @@ function buildTimeDimensionBreakdown(tier) {
   const dim = TimeDimension(tier);
   if (!dim.isProducing) return steps;
   const finalWith = evaluateTimeDimension(tier, null, steps);
+  Object.defineProperty(steps, "finalWithProduction", { value: finalWith });
   addOrderedFinalImpacts(
     steps,
     key => evaluateTimeDimension(tier, key),

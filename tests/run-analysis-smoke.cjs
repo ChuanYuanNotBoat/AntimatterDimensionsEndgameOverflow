@@ -109,8 +109,12 @@ async function main() {
                 'tickspeed/multiplier: galaxy source missing');
             }
             for (const final of [false, true]) {
-              panel.orderedFinalImpact = final;
-              panel.update(true);
+              if (final) {
+                panel.compareSources();
+                check(panel.comparison.rows.length === panel.entries.filter(e => panel.shouldShowEntry(e)).length,
+                  resource + '/' + mode + ': snapshot does not match visible rows');
+                await Vue.nextTick();
+              } else panel.update(true);
               check([...panel.orderedPathPercentList, ...panel.orderedPathNerfPercentList,
                 ...panel.percentList].every(Number.isFinite), resource + '/' + mode + ': invalid bar');
               check(!panel.$el.innerText.includes('NaN'), resource + '/' + mode + ': NaN text');
@@ -126,7 +130,9 @@ async function main() {
               await new Promise(resolve => setTimeout(resolve, 100));
               const panel = document.querySelector('.c-multiplier-entry-root-container')?.__vue__;
               check(panel?.canShowFinalImpact, resource + '1/' + mode + ': algorithm toggle missing');
-              panel.orderedFinalImpact = true; panel.update(true);
+              panel.compareSources();
+              check(panel.comparison.rows.every(row => !row.delta || Decimal.isFinite(row.delta)),
+                resource + '1/' + mode + ': invalid comparison');
               check([...panel.percentList, ...panel.orderedPathPercentList].every(Number.isFinite),
                 resource + '1/' + mode + ': invalid bar');
               layouts.push(resource + '1/' + mode);

@@ -1,4 +1,5 @@
 <script>
+import { withBreakdownSnapshot } from "@/core/secret-formula/multiplier-tab/ordered-breakdown";
 import { BreakdownEntryInfo } from "./breakdown-entry-info";
 import { getResourceEntryInfoGroups } from "./breakdown-entry-info-group";
 import { PercentageRollingAverage } from "./percentage-rolling-average";
@@ -13,7 +14,6 @@ const nerfBlacklist = ["IP_base", "EP_base", "TP_base"];
 
 // Session-scoped UI memory. These are deliberately NOT saved (player.options.multiplierTab keeps
 // its existing fields and the save format is unchanged); they reset when the page is reloaded.
-const sessionImpactFinal = { value: false };
 const sessionGroupSelection = new Map();
 
 function padPercents(percents) {
@@ -99,18 +99,20 @@ export default {
       selectedRawEffect: DC.D1,
       selectedRawEffectAvailable: false,
       replacePowers: player.options.multiplierTab.replacePowers,
-      // Start with the exact, inexpensive step delta. Final is opt-in because
-      // it must replay the complete formula once for each visible source.
-      // Remembered across panels within this session only.
-      orderedFinalImpact: sessionImpactFinal.value,
+      directShares: [],
+      stageWeight: "",
+      comparison: null,
       inNC12: false,
     };
   },
   computed: {
     groups() {
       const groups = getResourceEntryInfoGroups(this.resource.key);
-      if (!this.isRoot || this.presentation !== "classic" || !this.isDimensionRoot) return groups;
-      return [groups[this.resource.key.endsWith("_total") ? 2 : 1]].filter(Boolean);
+      if (!this.isDimensionRoot) return groups;
+      const overall = this.resource.key.endsWith("_total");
+      if (this.presentation === "stages") return [groups[overall ? 3 : 2]];
+      if (this.presentation === "tiers" && overall) return [groups[1]];
+      return [groups[overall ? 2 : 1]].filter(Boolean);
     },
     /**
      * @returns {BreakdownEntryInfo[]}
@@ -159,10 +161,7 @@ export default {
       return ["AD_total", "ID_total", "TD_total", "CD_total", "DD_total"].includes(this.resource.key);
     },
     canShowFinalImpact() {
-      return this.usesOrdered;
-    },
-    impactMode() {
-      return this.orderedFinalImpact;
+      return this.usesOrdered && !(this.isDimensionRoot && this.presentation === "tiers");
     },
     // AD/ID/TD root panels (Overall and per-tier views) get their Overall/by-dimension grouping
     // from the analysis header's inline switch instead of the legacy grouping button.
@@ -174,28 +173,31 @@ export default {
     },
     // Explanatory footnote for ordered panels, data-driven instead of a template branch chain.
     orderedNoteText() {
+      if (this.stageWeight) return this.$t(`analysis.weight.${this.stageWeight}`);
       if (this.valueMode !== "all") return this.$t("analysis.note.selected", {
         kind: this.$t(this.valueMode === "exponent" ? "analysis.source.power" : "analysis.source.multiplication")
       });
       if (this.resource.key === "tickspeed_galaxies") return this.$t("analysis.note.galaxies");
-      if (this.isDimensionOverall && this.selected === 0) return this.$t("analysis.note.categories");
+      if (this.presentation === "stages") return this.$t("analysis.note.stageShare");
+      if (this.isDimensionOverall && this.presentation !== "tiers") return this.$t("analysis.note.categories");
       return this.$t(this.isDimensionOverall ? "analysis.note.tiers" : "analysis.note.formula");
     },
   },
   watch: {
+    $i18nRevision() {
+      this.comparison = null;
+    },
     replacePowers(newValue) {
       if (this.allowPowerToggle && this.valueMode === "all") {
         player.options.multiplierTab.replacePowers = newValue;
       }
     },
-    orderedFinalImpact() {
-      sessionImpactFinal.value = this.orderedFinalImpact;
-      if (!this.usesOrdered) return;
-      this.lastLayoutChange = Date.now();
-      this.rollingAverage.clear();
-      // Switching to Final must first populate on-demand counterfactuals.
-      this.update(true);
-    },
+  },
+  mounted() {
+    for (const event of [GAME_EVENT.GAME_LOAD, GAME_EVENT.BIG_CRUNCH_AFTER, GAME_EVENT.ETERNITY_RESET_AFTER,
+      GAME_EVENT.REALITY_RESET_AFTER, GAME_EVENT.ENDGAME_RESET_AFTER]) {
+      this.on$(event, () => { this.comparison = null; });
+    }
   },
   beforeCreate() {
     // The global UI mixin invokes update() from its created hook, BEFORE this
@@ -259,16 +261,18 @@ export default {
       const intervals = [80, 100, 160, 240];
       const interval = intervals[Math.min(this.depth, 3)];
       if (!force && now - this._lastMultiplierRefresh < interval) return;
+      if (this.usesOrdered && this.showDetails.some(Boolean)) {
+        withBreakdownSnapshot(() => this.refreshEntries(now));
+      } else this.refreshEntries(now);
+    },
+    refreshEntries(now) {
       this._modeMatches.clear();
       for (let i = 0; i < this.entries.length; i++) {
         const entry = this.entries[i];
-        // Full formula replays are only needed for Final mode or an expanded
-        // row's detail panel. Direct calculations still update every refresh.
         const starScope = this.showDetails[i] && starResourceForEntry(entry.key);
         // The Star-specific detail uses gameplay methods, not the costly
         // statistics counterfactual (and its synthetic eight-tier product).
-        entry.update(!this.usesOrdered || this.impactMode ||
-          (Boolean(this.showDetails[i]) && !starScope), this.valueMode);
+        entry.update(Boolean(this.showDetails[i]) && !starScope, this.valueMode);
         if (starScope && now - this._lastStarAuditAt >= 750) {
           // Only the open Star detail needs the gameplay counterfactual;
           // never run it for collapsed rows or ordinary statistics refreshes.
@@ -320,6 +324,7 @@ export default {
       if (this.hasChildEntries(index)) this.toggleChildren(index);
     },
     changeGroup() {
+      this.comparison = null;
       this.selected = (this.selected + 1) % this.groups.length;
       sessionGroupSelection.set(this.resource.key, this.selected);
       player.options.multiplierTab.showAltGroup = this.selected === 1;
@@ -449,17 +454,14 @@ export default {
       }
     },
     calculateOrderedImpacts() {
-      const impacts = this.entries.map((entry, index) => this.orderedImpactDelta(index, this.impactMode));
-      const directImpacts = this.entries.map((entry, index) => this.orderedImpactDelta(index, false));
-      const maxImpact = impacts
-        .map(delta => delta.abs())
-        .reduce((max, delta) => Decimal.max(max, delta), DC.D0);
+      const directImpacts = this.entries.map(entry => this.orderedEntryDelta(entry));
       // Normalize direct-path segments by the largest impact before summing.
       // Raw OoM deltas can be near the Decimal representation boundary, where
       // adding several of them can overflow even though the final shares are <= 1.
-      const gains = directImpacts.map((delta, i) => (this.entries[i].data.transformHasImpactBudget
+      const weights = this.stageWeights(directImpacts);
+      const gains = weights.map((delta, i) => (!this.stageWeight && this.entries[i].data.transformHasImpactBudget
         ? this.entries[i].data.transformPositiveImpact : delta.clampMin(0)));
-      const losses = directImpacts.map((delta, i) => (this.entries[i].data.transformHasImpactBudget
+      const losses = weights.map((delta, i) => (!this.stageWeight && this.entries[i].data.transformHasImpactBudget
         ? this.entries[i].data.transformNegativeImpact : delta.neg().clampMin(0)));
       const maxDirectImpact = [...gains, ...losses].reduce((max, delta) => Decimal.max(max, delta), DC.D0);
       const scale = value => (maxDirectImpact.eq(0) ? DC.D0 : value.div(maxDirectImpact));
@@ -483,19 +485,18 @@ export default {
           finiteDecimal(product.times(entry.data.transformValue)), DC.D1);
       }
 
-      const relativeImpacts = impacts.map(delta => {
-        if (delta.eq(0)) return 0;
-        if (this.impactMode) return maxImpact.eq(0) ? 0 : finiteShare(delta.div(maxImpact));
-        if (maxDirectImpact.eq(0) || budget.eq(0)) return 0;
-        return finiteShare(delta.div(maxDirectImpact).div(budget));
+      this.directShares = weights.map(delta => {
+        const denominator = this.stageWeight ? (delta.lt(0) ? loss : positive) : budget;
+        return denominator.eq(0) ? DC.D0 : scale(delta).div(denominator);
       });
+      const relativeImpacts = this.directShares.map(finiteShare);
       this.orderedPathNerfPercentList = scaledLosses.map(value => (budget.eq(0) ? 0 : finiteShare(value.div(budget))));
       this.orderedPathPercentList = scaledGains.map((value, i) => {
         let share = new Decimal(this.orderedPathNerfPercentList[i]);
         if (positive.neq(0) && budget.neq(0)) share = share.add(value.div(positive).times(surviving.div(budget)));
         return finiteShare(share);
       });
-      this.orderedDirectNerfs = directImpacts.map(delta => delta.lt(0));
+      this.orderedDirectNerfs = weights.map(delta => delta.lt(0));
       let offset = 0;
       this.orderedPathOffsets = this.orderedPathPercentList.map(share => {
         const currentOffset = offset;
@@ -509,11 +510,19 @@ export default {
       this.totalMultiplier = this.resource.mult;
       this.totalPositivePower = DC.D1;
     },
-    orderedImpactDelta(index, finalMode = this.impactMode) {
-      const entry = this.entries[index];
-      return this.orderedEntryDelta(entry, finalMode);
+    stageWeights(direct) {
+      this.stageWeight = "";
+      if (this.presentation !== "stages" || !this.resource.key.includes("_stage")) return direct;
+      const visible = this.entries.filter(entry => this.shouldShowEntry(entry));
+      const type = visible[0]?.data.transformType;
+      // An exponent on one tier has a different base from the exponent on another.
+      if (!["multiply", "power"].includes(type) || (type === "power" && !/_\d+$/u.test(this.resource.key)) ||
+          !visible.every(({ data }) => data.transformType === type && data.transformHasValue &&
+            data.transformValue.gt(0))) return direct;
+      this.stageWeight = type;
+      return this.entries.map(entry => (this.shouldShowEntry(entry) ? entry.data.transformValue.log10() : DC.D0));
     },
-    orderedEntryDelta(entry, finalMode) {
+    orderedEntryDelta(entry) {
       const data = entry.data;
       if (this.valueMode !== "all") {
         const desiredType = this.valueMode === "multiplier" ? "multiply" : "power";
@@ -522,8 +531,8 @@ export default {
           const children = getResourceEntryInfoGroups(entry.key)[0]?.entries ?? [];
           return children.reduce((sum, child) => {
             if (!this.entryMatchesMode(child)) return sum;
-            child.update(finalMode, this.valueMode);
-            return finiteDecimal(sum.add(this.orderedEntryDelta(child, finalMode)), DC.D0);
+            child.update(false, this.valueMode);
+            return finiteDecimal(sum.add(this.orderedEntryDelta(child)), DC.D0);
           }, DC.D0);
         }
       }
@@ -534,12 +543,8 @@ export default {
       // A trace mismatch is a residual/debugging signal, not a gameplay source.
       // Keep the row visible, but never let it consume contribution/path percentage.
       if (entry.key.endsWith("traceMismatch")) return DC.D0;
-      const before = new Decimal(finalMode && data.transformHasFinalWithout
-        ? data.transformFinalWithout
-        : data.transformBefore);
-      const after = new Decimal(finalMode && data.transformHasFinalWithout
-        ? data.transformFinalWith
-        : data.transformAfter);
+      const before = data.transformBefore;
+      const after = data.transformAfter;
       // Once both sides have saturated at the same gameplay boundary, this step
       // has no observable direct impact. Avoid subtracting two boundary-scale logs.
       if (before.eq(after)) return DC.D0;
@@ -701,27 +706,69 @@ export default {
 
       return `${percString}: ${this.$legacyText(entry.name)} ${valueStr}`;
     },
+    entryName(entry) {
+      const stage = /^(?:AD|ID|TD)_(stage[A-Za-z0-9]+)/u.exec(entry.key);
+      return stage ? this.$t(`analysis.stage.${stage[1]}`) : this.$legacyText(entry.name);
+    },
+    compareSources() {
+      // Gameplay getters read live state. Finish the sample in this task, before another tick can run.
+      this.comparison = withBreakdownSnapshot(() => {
+        this.refreshEntries(Date.now());
+        const at = new Date().toLocaleTimeString();
+        const rows = this.entries.filter(entry => this.shouldShowEntry(entry)).map(entry => {
+          const transform = entry.getTransform(true, this.valueMode);
+          const before = transform?.finalWithout;
+          const after = transform?.finalWith;
+          const delta = before?.gt(0) && after?.gt(0) ? after.log10().sub(before.log10()) : null;
+          return { key: entry.key, name: this.entryName(entry), before, after, delta, aggregate: transform?.aggregate && !/_\d+$/u.test(this.resource.key) };
+        });
+        rows.sort((a, b) => (b.delta ?? DC.D0).abs().cmp((a.delta ?? DC.D0).abs()));
+        return Object.freeze({ at, rows });
+      });
+    },
+    formatChange(value) {
+      const sign = value.lt(0) ? "−" : value.gt(0) ? "+" : "";
+      const amount = value.abs();
+      const text = amount.gt(0) && amount.lt(0.01)
+        ? `1/(${formatPostBreak(amount.recip(), 2, 2)})`
+        : formatPostBreak(amount, 2, 2);
+      return `${sign}${text} OoM`;
+    },
+    comparisonText(row) {
+      if (!row.before || !row.after) return this.$t("analysis.row.unavailable");
+      if (row.before.eq(row.after)) return this.$t("analysis.row.unchanged");
+      if (row.before.eq(0)) return this.$t("analysis.row.restored");
+      if (row.after.eq(0)) return this.$t("analysis.row.zero");
+      if (!row.delta || row.delta.eq(0)) return this.$t("analysis.row.unchanged");
+      return this.formatChange(row.delta);
+    },
     orderedEntryString(index) {
       const entry = this.entries[index];
-      const impact = this.percentList[index] ?? 0;
+      const share = this.directShares[index] ?? DC.D0;
       let impactString;
-      if (impact === 0) impactString = formatPercents(0);
-      else if (Math.abs(impact) < 0.001) {
-        impactString = `${impact < 0 ? ">-" : "<"}${formatPercents(0.001, 1)}`;
+      if (share.abs().lt(0.001)) {
+        impactString = `${share.lt(0) ? ">−" : "<"}${formatPercents(0.001, 1)}`;
       } else {
-        impactString = formatPercents(impact, 1);
+        impactString = formatPercents(share.toNumber(), 1);
       }
-      const mode = this.impactMode ? "final" : "direct";
       const pathShare = this.resource.key === "tickspeed_total" && entry.key === "tickspeed_galaxies"
         ? this.$t("analysis.row.path", { share: formatPercents(this.orderedPathPercentList[index] ?? 0, 1) })
         : "";
       const value = entry.data.invalidValue ? this.$t("analysis.row.unavailable") : this.transformValueString(entry);
       if (entry.data.transformType === "input") {
-        return this.$t("analysis.row.input", { name: this.$legacyText(entry.name), value });
+        return this.$t("analysis.row.input", { name: this.entryName(entry), value });
       }
+      if (this.presentation === "tiers" && this.isRoot) {
+        return this.$t("analysis.row.tier", { name: this.entryName(entry), value: entry.displayOverride });
+      }
+      if (this.presentation === "stages" && this.isRoot) {
+        return this.$t("analysis.row.stage", { name: this.entryName(entry), value,
+          change: share.eq(0) ? this.$t("analysis.row.unchanged") : this.transformImpactString(entry, false) });
+      }
+      if (share.eq(0)) return this.$t("analysis.row.noDelta", { name: this.entryName(entry), value });
       return this.$t("analysis.row.relative", {
-        impact: padPercents(impactString), mode: this.$t(`analysis.impact.${mode}`), path: pathShare,
-        name: this.$legacyText(entry.name), value: this.$legacyText(value)
+        impact: padPercents(impactString), mode: this.$t(this.stageWeight ? "analysis.weight.label" : "analysis.impact.direct"), path: pathShare,
+        name: this.entryName(entry), value: this.$legacyText(value)
       });
     },
     transformValueString(entry) {
@@ -805,17 +852,9 @@ export default {
         ? data.transformFinalWithout : data.transformBefore;
       const after = finalImpact && data.transformHasFinalWithout
         ? data.transformFinalWith : data.transformAfter;
-      if (after.eq(0) && before.gt(0)) return "Output reduced to zero";
-      if (before.eq(0) && after.gt(0)) return "Output restored from zero";
-      let delta;
-      if (finalImpact && data.transformHasFinalWithout) {
-        delta = this.log10ForImpact(data.transformFinalWith).sub(this.log10ForImpact(data.transformFinalWithout));
-      } else {
-        delta = this.log10ForImpact(data.transformAfter).sub(this.log10ForImpact(data.transformBefore));
-      }
-      if (delta.eq(0)) return `${format(0, 2, 2)} OoM`;
-      const sign = delta.gt(0) ? "+" : "";
-      return `${sign}${format(delta, 2, 2)} OoM`;
+      if (after.eq(0) && before.gt(0)) return this.$t("analysis.row.zero");
+      if (before.eq(0) && after.gt(0)) return this.$t("analysis.row.restored");
+      return this.formatChange(this.log10ForImpact(after).sub(this.log10ForImpact(before)));
     },
     nerfString(index) {
       const entry = this.entries[index];
@@ -850,7 +889,7 @@ export default {
     },
     totalString() {
       const resource = this.resource;
-      const name = this.$legacyText(resource.name);
+      const name = this.entryName(resource);
       const overrideStr = resource.displayOverride;
       if (overrideStr) return `${name}: ${this.$legacyText(overrideStr)}`;
 
@@ -952,24 +991,20 @@ export default {
             :presentation="presentation"
             :value-mode="valueMode"
           />
-          <template v-else>{{ $legacyText(_s(totalString())) }}</template>
+          <template v-else>{{ totalString() }}</template>
         </b>
         <span
           class="c-display-settings"
           :class="{ 'c-ordered-display-settings': usesOrdered }"
         >
-          <span
-            v-if="usesOrdered"
-            class="c-impact-display-label"
-          >{{ $t('analysis.detail.impact') }}</span>
-          <PrimaryToggleButton
-            v-if="usesOrdered && canShowFinalImpact"
-            v-model="orderedFinalImpact"
-            v-tooltip="$legacyTooltip('Final includes amplification or reduction from later formula steps; Direct only measures this step itself')"
-            :off="$t('analysis.impact.direct')"
-            :on="$t('analysis.impact.final')"
+          <button
+            v-if="canShowFinalImpact && !isEmpty"
+            type="button"
             class="o-primary-btn c-impact-display-btn"
-          />
+            @click="compareSources"
+          >
+            {{ $t(comparison ? 'analysis.compare.refresh' : 'analysis.compare.open') }}
+          </button>
           <PrimaryToggleButton
             v-else-if="valueMode === 'all' && hasSeenPowers && allowPowerToggle"
             v-model="replacePowers"
@@ -985,6 +1020,21 @@ export default {
             @click="changeGroup"
           />
         </span>
+      </div>
+      <div v-if="comparison" class="c-comparison">
+        <button type="button" class="o-primary-btn" @click="comparison = null">{{ $t('analysis.compare.close') }}</button>
+        <b>{{ $t('analysis.compare.title', { at: comparison.at }) }}</b>
+        <p>{{ $t('analysis.compare.note') }}</p>
+        <p v-if="['AD', 'ID', 'TD'].includes(resource.key.split('_')[0])">
+          {{ $t(resource.key.startsWith('AD_') ? 'analysis.compare.ad' : 'analysis.compare.production') }}
+        </p>
+        <div v-for="row in comparison.rows" :key="row.key" class="c-comparison-row">
+          <span>{{ row.name }}</span>
+          <small v-if="!row.aggregate && row.before && row.after">
+            {{ format(row.after, 2, 2) }} → {{ format(row.before, 2, 2) }}
+          </small>
+          <b>{{ comparisonText(row) }}</b>
+        </div>
       </div>
       <div v-if="valueMode !== 'all' && !isEmpty" class="c-selected-effect">
         <template v-if="usesOrdered">
@@ -1059,7 +1109,7 @@ export default {
                 class="c-entry-name"
                 :aria-expanded="!!(showGroup[index] || showDetails[index])"
                 @click="toggleBar(index)"
-              >{{ $legacyText(_s(entryString(index))) }}</button>
+              >{{ entryString(index) }}</button>
             </span>
           </div>
           <div
@@ -1079,13 +1129,13 @@ export default {
               <span>{{ $t('analysis.detail.operation') }}</span>
               <b>10^(sign(L) × |L|^p), L = log10(multiplier)</b>
               <span>{{ $t('analysis.detail.scope') }}</span>
-              <b>{{ $legacyText(_s(starAudits[entry.key].scope)) }}; {{ $legacyText(_s(starAudits[entry.key].tierCount)) }} active</b>
+              <b>{{ $t('analysis.star.scope', { count: starAudits[entry.key].tierCount }) }}</b>
               <span>{{ $t('analysis.detail.directStar') }}</span>
-              <b>{{ $legacyText(_s(format(starAudits[entry.key].directStarOoM, 2, 2))) }} OoM (sum of selected multiplier logs)</b>
+              <b>{{ formatChange(starAudits[entry.key].directStarOoM) }}</b>
               <span>{{ $t('analysis.detail.downstream') }}</span>
-              <b>{{ $legacyText(_s(format(starAudits[entry.key].multiplierOoM, 2, 2))) }} OoM (multiplier product, NOT currency gain)</b>
+              <b>{{ $t('analysis.star.product', { amount: formatPostBreak(starAudits[entry.key].multiplierOoM, 2, 2) }) }}</b>
               <span>{{ $t('analysis.detail.propagation') }}</span>
-              <b>{{ $legacyText(_s(starAudits[entry.key].propagation)) }}</b>
+              <b>{{ $t('analysis.star.' + starAudits[entry.key].resource) }}</b>
               <span>{{ $t('analysis.detail.endpoint') }}</span>
               <b>{{ $legacyText(_s(starAudits[entry.key].endpointLabel)) }}</b>
               <span>{{ $t('analysis.detail.currentStar') }}</span>
@@ -1093,17 +1143,17 @@ export default {
               <span>{{ $t('analysis.detail.withoutStar') }}</span>
               <b>{{ $legacyText(_s(format(starAudits[entry.key].withoutProduction, 2, 2))) }}</b>
               <span>{{ $t('analysis.detail.productionDifference') }}</span>
-              <b v-if="starAudits[entry.key].productionOoM !== null">
-                {{ $legacyText(_s(format(starAudits[entry.key].productionOoM, 2, 2))) }} OoM
+              <b v-if="starAudits[entry.key].capped">{{ $t('analysis.star.capped') }}</b>
+              <b v-else-if="starAudits[entry.key].currentProduction.eq(starAudits[entry.key].withoutProduction)">
+                {{ $t('analysis.star.same') }}
+              </b>
+              <b v-else-if="starAudits[entry.key].productionOoM !== null">
+                {{ formatChange(starAudits[entry.key].productionOoM) }}
               </b>
               <b v-else>{{ $t('analysis.detail.zeroProduction') }}</b>
               <span v-if="starAudits[entry.key].mismatch">{{ $t('analysis.detail.traceCheck') }}</span>
               <b v-if="starAudits[entry.key].mismatch">{{ $t('analysis.detail.traceMismatch') }}</b>
-              <p class="c-star-audit-note">
-                Calculated from gameplay's multiplier and production functions by replacing only this Star's exponent
-                with 1. Other stars, caps, and challenges are unchanged. This is an instantaneous comparison at fixed
-                dimension amounts, NOT a prediction of future gains from the full dimension chain.
-              </p>
+              <p class="c-star-audit-note">{{ $t('analysis.star.fixed') }}</p>
             </div>
             <div v-else class="c-transform-detail-grid">
               <span>{{ $t('analysis.detail.type') }}</span>
@@ -1134,7 +1184,7 @@ export default {
                 <template v-if="['hardcap', 'softcap'].includes(entry.data.transformType)">
                   <span>{{ $t('analysis.detail.limitStatus') }}</span>
                   <b v-if="entry.data.transformAfter.lt(entry.data.transformBefore)">
-                    Suppression at this operation: {{ $legacyText(_s(transformImpactString(entry, false))) }}
+                    {{ transformImpactString(entry, false) }}
                   </b>
                   <b v-else>{{ $t('analysis.detail.noReduction') }}</b>
                   <template v-if="entry.data.transformDisplay">
@@ -1181,7 +1231,7 @@ export default {
         v-if="usesOrdered && !isEmpty"
         class="c-no-effect c-ordered-note"
       >
-        {{ $legacyText(_s(orderedNoteText)) }}
+        {{ orderedNoteText }}
       </div>
     </div>
   </div>
@@ -1273,10 +1323,26 @@ export default {
   min-width: 17rem;
 }
 
-.c-impact-display-label {
-  margin-right: 0.6rem;
-  color: var(--color-text);
-  font-size: 1.1rem;
+.c-comparison {
+  padding: 0.8rem;
+  margin: 0.6rem 0;
+  border: 0.1rem solid var(--color-accent);
+  text-align: left;
+  font-size: 1.15rem;
+}
+
+.c-comparison > button {
+  float: right;
+}
+
+.c-comparison-row {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  padding: 0.4rem 0;
+  border-top: 0.1rem dotted var(--color-disabled);
+  font-variant-numeric: tabular-nums;
 }
 
 .c-impact-display-btn {

@@ -7,6 +7,19 @@ import {
 
 const impactLimit = () => new Decimal(DC.BEMAX).log10();
 
+let breakdownSnapshot = null;
+
+// All entries requested synchronously share the same freshly evaluated traces.
+export function withBreakdownSnapshot(callback) {
+  const previous = breakdownSnapshot;
+  breakdownSnapshot = new Map();
+  try {
+    return callback();
+  } finally {
+    breakdownSnapshot = previous;
+  }
+}
+
 export function isOrderedSourceSkipped(selection, key) {
   return selection instanceof Set ? selection.has(key) : selection === key;
 }
@@ -122,10 +135,11 @@ export function addOrderedFinalImpacts(steps, evaluate, finalWith, nonRemovableK
       get() {
         let result;
         try {
-          result = diagnosticValue(evaluate(key), transform.after).value;
+          const evaluated = diagnosticValue(evaluate(key));
+          result = evaluated.invalid ? null : evaluated.value;
         } catch (error) {
           console.warn(`Multiplier breakdown counterfactual failed for ${key}`, error);
-          result = transform.after;
+          result = null;
         }
         Object.defineProperty(transform, "finalWithout", {
           configurable: true, enumerable: true, value: result
@@ -180,20 +194,26 @@ export function aggregateOrderedTransforms(items, resourceLabel, includeFinal = 
     }
     return signedImpact(b.sub(a)) ?? DC.D0;
   };
-  const directImpact = active.reduce((sum, item) => addImpact(sum,
-    delta(item.transform.before, item.transform.after)) ?? sum, DC.D0);
   const directDeltas = active.map(item => delta(item.transform.before, item.transform.after));
+  const directImpact = directDeltas.reduce((sum, change) => addImpact(sum, change) ?? sum, DC.D0);
   const positiveImpact = directDeltas.reduce((sum, change) =>
     addImpact(sum, change.clampMin(0)) ?? sum, DC.D0);
   const negativeImpact = directDeltas.reduce((sum, change) =>
     addImpact(sum, change.neg().clampMin(0)) ?? sum, DC.D0);
-  const finalImpact = active.reduce((sum, item) => {
-    const transform = item.transform;
-    const d = includeFinal && transform.finalWithout !== undefined && transform.finalWithout !== null
-      ? delta(transform.finalWithout, transform.finalWith ?? transform.after)
-      : delta(transform.before, transform.after);
-    return addImpact(sum, d) ?? sum;
-  }, DC.D0);
+  let hasFinal = includeFinal;
+  let finalImpact = DC.D0;
+  if (includeFinal) {
+    for (const { transform } of active) {
+      const without = transform.finalWithout;
+      if (without === undefined && Decimal.eq(transform.before, transform.after) && !transform.alwaysShow &&
+          (transform.value === undefined || Decimal.eq(transform.value, 1))) continue;
+      if (without === undefined || without === null || transform.finalWith === undefined) {
+        hasFinal = false;
+        break;
+      }
+      finalImpact = addImpact(finalImpact, delta(without, transform.finalWith)) ?? finalImpact;
+    }
+  }
 
   const tiers = [...new Set(active.map(item => item.tier).filter(tier => tier !== undefined))];
   const tierText = tiers.length === 1 ? `${resourceLabel}${tiers[0]}` : `${tiers.length} producing ${resourceLabel} tiers`;
@@ -223,7 +243,7 @@ export function aggregateOrderedTransforms(items, resourceLabel, includeFinal = 
     after: directAfter,
     positiveImpact,
     negativeImpact,
-    ...(includeFinal ? { finalWith, finalWithout } : {}),
+    ...(hasFinal ? { finalWith, finalWithout } : {}),
     display: hadInvalid ? "Some tier diagnostics were non-finite and were excluded." : "",
     aggregateScope: `Overall across ${tierText}`,
     alwaysShow: active.some(item => item.transform.alwaysShow ||
@@ -238,6 +258,11 @@ export function createOrderedTransformCache(builder, maxAge = 120) {
   let cachedAt = -Infinity;
   let lastError = null;
   return key => {
+    if (breakdownSnapshot) {
+      if (!breakdownSnapshot.has(builder)) breakdownSnapshot.set(builder, builder());
+      const snapshot = breakdownSnapshot.get(builder);
+      return key === undefined ? snapshot : snapshot[key] ?? null;
+    }
     const now = Date.now();
     if (cached === undefined || now < cachedAt || now - cachedAt >= maxAge) {
       try {

@@ -164,9 +164,9 @@ test('dimension roots suppress the obsolete all-tiers grouping; child controls r
 test('UI switches within the same analysis header, not via dimension tabs', () => {
   const source = fs.readFileSync(path.join(statistics, 'MultiplierBreakdownTab.vue'), 'utf8');
   assert.match(source, /class="c-multiplier-context"[\s\S]*?class="l-dimension-inline-switch"/);
-  assert.match(source, /aria-label="Choose overall or dimension analysis view"/);
-  assert.match(source, /aria-label="Previous dimension analysis view"/);
-  assert.match(source, /aria-label="Next dimension analysis view"/);
+  for (const key of ['tier', 'prev', 'next', 'categories', 'resources', 'effects']) {
+    assert.ok(source.includes(`:aria-label="$t('analysis.nav.${key}')"`));
+  }
   assert.match(source, /stepDimension\(-1\)/);
   assert.match(source, /stepDimension\(1\)/);
   assert.match(source, /\{ tier: 0, text: "Overall" \}/);

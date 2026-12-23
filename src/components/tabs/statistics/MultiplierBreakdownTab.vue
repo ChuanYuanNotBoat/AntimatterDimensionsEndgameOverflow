@@ -90,6 +90,10 @@ export default {
       }
       return options;
     },
+    presentation() {
+      if (!["AD", "ID", "TD"].includes(this.currentKey)) return "classic";
+      return this.dimensionTier && this.dimensionPresentation === "tiers" ? "classic" : this.dimensionPresentation;
+    },
     dimensionPrevDisabled() {
       return !this.isDimensionBreakdown ||
         !this.dimensionOptions.some(option => option.tier > 0 && option.tier < this.dimensionTier);
@@ -103,6 +107,7 @@ export default {
       return GameDatabase.multiplierTabValues[this.currentKey]?.total?.overlay ?? [];
     },
     analysisModeLabel() {
+      if (this.presentation === "stages" || this.presentation === "tiers") return this.$t(`analysis.view.${this.presentation}`);
       if (this.currentKey === "AM") return "Production sources and gameplay limits";
       if (this.isDimensionBreakdown && this.dimensionPresentation === "classic") return "Classic source breakdown";
       if (!this.resource?.isOrdered) return "Multiplier breakdown";
@@ -168,9 +173,14 @@ export default {
       }
       if (option.key === "AM") this.updateAntimatterSnapshot(true);
     },
+    selectPresentation(view) {
+      this.dimensionPresentation = view;
+      if (view === "tiers") this.selectDimension(0);
+    },
     selectDimension(tier) {
       if (!this.isDimensionBreakdown) return;
       if (tier !== 0 && !this.dimensionOptions.some(option => option.tier === tier)) return;
+      if (tier && this.dimensionPresentation === "tiers") this.dimensionPresentation = "classic";
       this.dimensionTier = tier;
     },
     selectMachine(type) {
@@ -188,7 +198,7 @@ export default {
         ? tiers.filter(tier => tier < this.dimensionTier).pop()
         : tiers.find(tier => tier > this.dimensionTier);
       if (target === undefined) return;
-      this.dimensionTier = target;
+      this.selectDimension(target);
     },
     clickCategory(group) {
       const remembered = this.lastSelectedTabs[group.key];
@@ -221,7 +231,7 @@ export default {
       v-if="!inCursedCore && availableGroups.length"
       class="l-multiplier-category-btn-container"
       role="group"
-      aria-label="Multiplier categories"
+      :aria-label="$t('analysis.nav.categories')"
     >
       <button
         v-for="group in availableGroups"
@@ -238,7 +248,7 @@ export default {
       v-if="!inCursedCore && availableOptions.length > 1"
       class="l-multiplier-subtab-btn-container"
       role="group"
-      aria-label="Multiplier resources"
+      :aria-label="$t('analysis.nav.resources')"
     >
       <button
         v-for="option in availableOptions"
@@ -269,14 +279,14 @@ export default {
             type="button"
             class="c-dimension-step-btn"
             :disabled="dimensionPrevDisabled"
-            aria-label="Previous dimension analysis view"
+            :aria-label="$t('analysis.nav.prev')"
             @click="stepDimension(-1)"
           >
             <i class="fas fa-chevron-left" />
           </button>
           <select
             class="c-dimension-inline-select"
-            aria-label="Choose overall or dimension analysis view"
+            :aria-label="$t('analysis.nav.tier')"
             :value="dimensionTier"
             @change="selectDimension(Number($event.target.value))"
           >
@@ -292,7 +302,7 @@ export default {
             type="button"
             class="c-dimension-step-btn"
             :disabled="dimensionNextDisabled"
-            aria-label="Next dimension analysis view"
+            :aria-label="$t('analysis.nav.next')"
             @click="stepDimension(1)"
           >
             <i class="fas fa-chevron-right" />
@@ -316,8 +326,29 @@ export default {
         v-if="currentKey === 'AD'"
         class="c-multiplier-coverage-warning"
       >{{ $t('analysis.ad.coverage') }}</p>
+      <p v-if="['ID', 'TD'].includes(currentKey) && !dimensionTier" class="c-multiplier-coverage-warning">
+        {{ $t('analysis.dimension.scope') }}
+      </p>
       <div v-if="currentKey !== 'AM'" class="l-breakdown-view-controls">
-        <div class="l-breakdown-view-group" role="group" aria-label="Effect calculation">
+        <div
+          v-if="['AD', 'ID', 'TD'].includes(currentKey)"
+          class="l-breakdown-view-group"
+          role="group"
+          :aria-label="$t('analysis.nav.grouping')"
+        >
+          <button
+            v-for="view in ['classic', 'stages', 'tiers']"
+            :key="view"
+            type="button"
+            class="c-multiplier-nav-btn"
+            :class="{ 'c-multiplier-nav-btn--active': presentation === view }"
+            :aria-pressed="presentation === view"
+            @click="selectPresentation(view)"
+          >
+            {{ $t('analysis.view.' + view) }}
+          </button>
+        </div>
+        <div class="l-breakdown-view-group" role="group" :aria-label="$t('analysis.nav.effects')">
           <button
             v-for="mode in [
               { key: 'all', text: 'Overall' },
@@ -335,7 +366,8 @@ export default {
           </button>
         </div>
       </div>
-      <p v-if="isDimensionBreakdown && dimensionPresentation === 'classic'" class="c-multiplier-tab-text-line">{{ $t('analysis.sources.explanation') }}</p>
+      <p v-if="isDimensionBreakdown && presentation === 'classic'" class="c-multiplier-tab-text-line">{{ $t('analysis.sources.explanation') }}</p>
+      <p v-if="presentation === 'stages'" class="c-multiplier-tab-text-line">{{ $t('analysis.note.stages') }}</p>
       <p v-if="currentKey === 'AM'" class="c-multiplier-coverage-warning">{{ $t('analysis.am.coverage') }}</p>
       <span
         v-for="symbol in resourceSymbols"
@@ -353,10 +385,10 @@ export default {
       />
       <MultiplierBreakdownEntry
         v-else-if="currentKey !== 'AM'"
-        :key="`${resource.key}-${dimensionPresentation}-${valueMode}`"
+        :key="`${resource.key}-${presentation}-${valueMode}`"
         :resource="resource"
         :is-root="true"
-        :presentation="dimensionPresentation"
+        :presentation="presentation"
         :value-mode="valueMode"
       />
       <div class="c-multiplier-tab-text-line">{{ $t('analysis.expansion.note') }}<br>

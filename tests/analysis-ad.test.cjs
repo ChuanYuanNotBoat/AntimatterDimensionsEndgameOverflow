@@ -100,7 +100,7 @@ function load(options, configure = () => {}) {
   vm.runInContext(game.slice(game.indexOf('export function antimatterDimensionCommonMultiplier()'),
     game.indexOf('function onBuyDimension(')).replace(/^export /gm, ''), c);
   const dilation = read('core/dilation.js');
-  vm.runInContext(dilation.slice(dilation.indexOf('export function dilatedValueOf('),
+  vm.runInContext(dilation.slice(dilation.indexOf('export function getDilationPower('),
     dilation.indexOf('export function secondOrderDilateMultiplier(')).replace(/^export /gm, ''), c);
   const compression = read('core/compression.js');
   vm.runInContext(compression.slice(compression.indexOf('export function compressedMultiplier('),

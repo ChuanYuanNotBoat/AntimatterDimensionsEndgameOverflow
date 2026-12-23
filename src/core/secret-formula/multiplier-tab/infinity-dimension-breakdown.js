@@ -377,6 +377,7 @@ function buildInfinityDimensionBreakdown(tier) {
   const dim = InfinityDimension(tier);
   if (!dim.isProducing) return steps;
   const finalWith = evaluateInfinityDimension(tier, null, steps);
+  Object.defineProperty(steps, "finalWithProduction", { value: finalWith });
   addOrderedFinalImpacts(steps, key => evaluateInfinityDimension(tier, key), finalWith, ["base", "ec11Override"]);
   addOrderedTraceMismatch(
     steps,
