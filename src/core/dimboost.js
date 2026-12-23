@@ -107,28 +107,28 @@ export class DimBoost {
     return this.bulkRequirement(1);
   }
 
+  static surgeLogCost(tier) {
+    let discount = Effects.sum(TimeStudy(211), TimeStudy(222));
+    if (!player.disablePostReality) discount += AlphaUnlocks.fifthDimboost.effects.buff.effectOrDefault(0);
+    let base = DC.D15;
+    if (tier === 6 && NormalChallenge(10).isRunning) base = DC.D20.sub(discount);
+    else if (tier === 8) base = DC.D15.sub(discount);
+    return base.times(InfinityUpgrade.resetBoost.chargedEffect.effectOrDefault(1)).div((8 / tier) * 15);
+  }
+
   static bulkRequirement(bulk) {
     const targetResets = DimBoost.purchasedBoosts.add(bulk);
     const tier = Decimal.min(targetResets.add(3), this.maxDimensionsUnlockable).toNumber();
     if (Ascensions.dbA.isUnlocked) {
-      let dis = Effects.sum(
-        TimeStudy(211),
-        TimeStudy(222)
-      );
-      if (!player.disablePostReality) dis += AlphaUnlocks.fifthDimboost.effects.buff.effectOrDefault(0);
-      let logBase;
-      if (tier === 6 && NormalChallenge(10).isRunning) {
-        logBase = DC.D20.sub(dis);
-      } else if (tier === 8) {
-        logBase = DC.D15.sub(dis);
-      }
-      else logBase = DC.D15;
-      logBase = logBase.times(InfinityUpgrade.resetBoost.chargedEffect.effectOrDefault(1));
-      let naturalBase = (8 / tier) * 15;
-      let logarithm = Decimal.pow10(logBase.div(naturalBase));
-      logarithm = logarithm.pow(NormalChallenge(4).chargedEffect);
-      if (targetResets.lt(5)) return new DimBoostRequirement(tier, logarithm);
-      return new DimBoostRequirement(tier, Decimal.pow(logarithm, targetResets.sub(4)));
+      const steps = targetResets.sub(4).max(1);
+      const challenge = NormalChallenge(4);
+      // x × 0.9^log10(x) = x^(1 + log10(0.9)). At tower scale the two
+      // factors can round to exact reciprocals even though their product grows.
+      const discounted = challenge.isCharged && steps.eq(player.dimensionBoosts)
+        ? challenge.config.charged.discountedCount()
+        : steps.times(challenge.chargedEffect);
+      const exponent = DimBoost.surgeLogCost(tier).times(discounted);
+      return new DimBoostRequirement(tier, Decimal.pow10(exponent).min(DC.BEMAX));
     }
     let amount = DC.D20;
     if (Slabdrill.isCursed) amount = DC.D60;
@@ -274,27 +274,10 @@ export class DimBoost {
     const ad = AntimatterDimension(tier).totalAmount;
     let calcBoosts;
     if (Ascensions.dbA.isUnlocked) {
-      let dis = Effects.sum(
-        TimeStudy(211),
-        TimeStudy(222)
-      );
-      if (!player.disablePostReality) dis += AlphaUnlocks.fifthDimboost.effects.buff.effectOrDefault(0);
-      let logBase;
-      if (tier === 6) {
-        logBase = DC.D20.sub(dis);
-      } else if (tier === 8) {
-        logBase = DC.D15.sub(dis);
-      }
-      logBase = logBase.times(InfinityUpgrade.resetBoost.chargedEffect.effectOrDefault(1));
-      let naturalBase = (8 / tier) * 15;
-      let logarithm = Decimal.pow10(logBase.div(naturalBase));
-      logarithm = logarithm.pow(NormalChallenge(4).chargedEffect);
-      calcBoosts = ad.max(1).log(logarithm);
-      calcBoosts = calcBoosts.add(Slabdrill.isCursed ? 0 : (NormalChallenge(10).isRunning ? 2 : 4));
-      if (calcBoosts.floor().lte(DimBoost.purchasedBoosts)) return DC.D0;
-      calcBoosts = calcBoosts.sub(DimBoost.purchasedBoosts);
-      const boosts = Decimal.min(DC.BEMAX, calcBoosts.floor());
-      return boosts;
+      const step = DimBoost.surgeLogCost(tier).times(NormalChallenge(4).chargedEffect);
+      // Keep the log of the price per step. Raising 10 to a tiny step would round to 1.
+      const target = ad.max(1).log10().div(step).add(4).floor().min(DC.BEMAX);
+      return target.sub(DimBoost.purchasedBoosts).max(0);
     }
     let amount = DC.D20;
     if (Slabdrill.isCursed) amount = DC.D60;

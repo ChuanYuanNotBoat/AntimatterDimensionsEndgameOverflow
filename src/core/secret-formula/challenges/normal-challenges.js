@@ -3,6 +3,8 @@
 // If you need to lock a challenge, set lockedAt to a new Decimal variable reflective of a desired number of Infinities
 // They will always be unlocked post-eternity
 
+const surgeDiscountPower = Math.log10(0.9);
+
 export const normalChallenges = [
   {
     id: 1,
@@ -69,7 +71,8 @@ export const normalChallenges = [
     reward: () => Slabdrill.isCursed ? `Antimatter Dimension ${formatX(6.66, 2, 2)}` : `Upgradeable 4th ${player.universes.current === 2 ? "Matter" : "Antimatter"} Dimension Autobuyer`,
     charged: {
       reward: () => "Dimension Surges are cheaper based on their amount",
-      effect: () => Decimal.pow(0.9, player.dimensionBoosts.max(1).log10()),
+      effect: () => player.dimensionBoosts.max(1).pow(surgeDiscountPower),
+      discountedCount: () => player.dimensionBoosts.max(1).pow(1 + surgeDiscountPower),
       formatEffect: value => formatPow(value, 2, 3)
     },
     lockedAt: DC.D0,
