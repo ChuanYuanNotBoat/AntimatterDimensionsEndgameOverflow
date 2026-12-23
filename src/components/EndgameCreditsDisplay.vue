@@ -38,7 +38,21 @@ export default {
     GameOptions.refreshUpdateRate();
     player.options.updateRate = oldRate;
   },
+  beforeDestroy() {
+    this.stopAudio();
+    GameOptions.refreshUpdateRate();
+  },
   methods: {
+    stopAudio() {
+      clearTimeout(this.audioTimer);
+      this.audio?.pause();
+      this.audio2?.pause();
+    },
+    skipCredits() {
+      this.stopAudio();
+      player.endgame.creditsTick = 13010000;
+      GameUI.update();
+    },
     update() {
       this.currRole = Math.floor(player.endgame.creditsTick / 1000000);
       this.currPerson = Math.floor((player.endgame.creditsTick % 1000000) / 10000);
@@ -77,12 +91,12 @@ export default {
           7000 - (player.endgame.creditsTick % 10000)) / 1000, 1));
       }
       this.personOpacity = personOpac;
-      this.playAudio = player.endgame.creditsTick > 2000;
+      this.playAudio = player.endgame.creditsTick > 2000 && this.currRole < 13;
       if (this.playAudio && !this.isPlaying) {
         this.audio = new Audio(`audio/endgame-credits.mp3`);
         this.audio2 = new Audio(`audio/endgame-credits-2.mp3`);
         this.audio.play();
-        setTimeout(() => this.audio2.play(), 243000);
+        this.audioTimer = setTimeout(() => this.audio2.play(), 243000);
         this.isPlaying = true;
       }
       if (this.audio) this.audio.volume = this.isMuted ? 0 : 0.3;
@@ -100,6 +114,9 @@ export default {
 
 <template>
   <div class="l-credits-container">
+    <button v-if="currRole < 13" type="button" class="c-skip-credits" @click="skipCredits">
+      {{ $t('endgame.credits.skip') }}
+    </button>
     <i
       class="c-mute-button fa-solid"
       :class="muteIconClass"
@@ -179,6 +196,19 @@ export default {
   color: var(--color-text);
   font-size: 1.3rem;
   font-weight: bold;
+}
+
+.c-skip-credits {
+  position: fixed;
+  right: 2rem;
+  bottom: 2rem;
+  padding: 0.7rem 1.4rem;
+  border: 1px solid currentColor;
+  border-radius: 0.5rem;
+  color: white;
+  background: black;
+  font: inherit;
+  cursor: pointer;
 }
 
 .c-mute-button {

@@ -30,7 +30,8 @@ export default {
   data() {
     return {
       isVisible: false,
-      description: ""
+      description: "",
+      isLocalized: false
     };
   },
   computed: {
@@ -68,7 +69,9 @@ export default {
       this.isVisible = description !== undefined;
       if (!this.isVisible) return;
       const refresh = () => {
-        const value = resolveText(description);
+        const source = typeof description === "function" ? description() : description;
+        this.isLocalized = isTextRef(source) || this.config.descriptionIsLocalized === true;
+        const value = resolveText(source);
         const capitalized = value.charAt(0).toUpperCase() + value.slice(1);
         this.description = this.config.scrambleText && typeof description !== "string"
           ? capitalized.replace("*", wordShift.wordCycle(this.config.scrambleText, true))
@@ -91,6 +94,6 @@ export default {
     v-if="isVisible"
     :class="classObject"
   >
-    {{ $legacyText(_s(title)) }} {{ $legacyText(_s(description)) }}
+    {{ $legacyText(_s(title)) }} {{ isLocalized ? description : $legacyText(_s(description)) }}
   </span>
 </template>

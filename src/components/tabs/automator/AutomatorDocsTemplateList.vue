@@ -83,7 +83,7 @@ export default {
         class="o-automator-command o-automator-block-list draggable-blocks"
         @dragstart="setIndex(i)"
       >
-        {{ $legacyText(_s(template.name)) }}
+        {{ $t("automator.templates.button", { name: $t(template.nameKey) }) }}
       </div>
     </draggable>
   </div>

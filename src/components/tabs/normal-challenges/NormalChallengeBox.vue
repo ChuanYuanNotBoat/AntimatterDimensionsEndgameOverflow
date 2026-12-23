@@ -1,5 +1,6 @@
 <script>
 import { localizedDescription } from "@/i18n/content-display";
+import { textRef } from "@/i18n/text-ref";
 import ChallengeBox from "@/components/ChallengeBox";
 import DescriptionDisplay from "@/components/DescriptionDisplay";
 import EffectDisplay from "@/components/EffectDisplay";
@@ -42,7 +43,7 @@ export default {
         return localizedDescription(this.challenge.config, `normal-challenges:${this.challenge.id}`);
       }
       return {
-        description: () => this.$t("challenge.unlock", { count: formatInt(this.lockedAt) })
+        description: () => textRef("challenge.unlock", { count: formatInt(this.lockedAt) })
       };
     },
     name() {

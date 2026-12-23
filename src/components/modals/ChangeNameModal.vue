@@ -34,7 +34,7 @@ export default {
 <template>
   <ModalWrapperChoice @confirm="confirmChange">
     <template #header>
-      Change your Speedrun Player Name
+      {{ $t("speedrun.name.changeTitle") }}
     </template>
     <input
       ref="input"
@@ -46,13 +46,13 @@ export default {
       @keyup.esc="emitClose"
     >
     <i>
-      This can no longer be changed once the timer starts, and there is a limit of {{ $legacyText(_s(formatInt(40))) }} characters.
+      {{ $t("speedrun.name.limit", { limit: formatInt(40) }) }}
     </i>
     <div>
-      Your new name will be {{ $legacyText(_s(actualName)) }}
+      {{ $t("speedrun.name.preview", { name: actualName }) }}
     </div>
     <template #confirm-text>
-      Change Name
+      {{ $t("speedrun.name.change") }}
     </template>
   </ModalWrapperChoice>
 </template>

@@ -144,9 +144,27 @@ test('cached DescriptionDisplay text refreshes while the simulation is paused', 
   service.setLocale('zh-CN');
   await Vue.nextTick();
   assert.equal(view.description, '数量：ee100');
+  let evaluations = 0;
+  let amount = 'ee200';
+  view.$props.config = { description: () => {
+    evaluations++;
+    return context.ref('amount', { value: amount });
+  } };
+  await Vue.nextTick();
+  assert.equal(evaluations, 1);
+  assert.equal(view.isLocalized, true);
+  assert.equal(view.description, '数量：ee200');
+  amount = 'ee300';
+  view.update();
+  assert.equal(evaluations, 2);
+  assert.equal(view.description, '数量：ee300');
+  service.setLocale('en');
+  await Vue.nextTick();
+  assert.equal(view.description, 'Amount: ee300');
   view.$props.config = { description: () => 'press * here', scrambleText: ['a', 'b'] };
   await Vue.nextTick();
   assert.equal(view.description, 'Press scrambled here');
+  assert.equal(view.isLocalized, false);
   view.$destroy();
 });
 

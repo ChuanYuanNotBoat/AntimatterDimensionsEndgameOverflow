@@ -232,7 +232,7 @@ export default {
         />
       </div>
       <div class="c-glyph-single-set-save-flexbox">
-        <div ach-tooltip="Set a custom name (up to 20 characters)">
+        <div :ach-tooltip="$t('preset.glyphName')">
           <input
             :id="id"
             type="text"

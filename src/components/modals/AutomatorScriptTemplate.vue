@@ -135,7 +135,7 @@ export default {
     copyAndClose() {
       if (this.isBlock) {
         const newTemplateBlock = {
-          name: this.$t("automator.templates.button", { name: this.displayName }),
+          nameKey: this.nameKey,
           blocks: blockifyTextAutomator(this.templateScript.script).blocks
         };
         AutomatorData.blockTemplates.push(newTemplateBlock);

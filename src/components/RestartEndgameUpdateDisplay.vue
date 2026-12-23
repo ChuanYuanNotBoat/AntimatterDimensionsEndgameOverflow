@@ -10,13 +10,6 @@ export default {
     };
   },
   computed: {
-    formattedCompletion() {
-      if (Math.floor((this.currentCompletions % 100) / 10) === 1) return `${this.currentCompletions}th`;
-      else if ((this.currentCompletions % 10) === 1) return `${this.currentCompletions}st`;
-      else if ((this.currentCompletions % 10) === 2) return `${this.currentCompletions}nd`;
-      else if ((this.currentCompletions % 10) === 3) return `${this.currentCompletions}rd`;
-      else return `${this.currentCompletions}th`;
-    },
     style() {
       return {
         opacity: this.opacity,
@@ -52,13 +45,10 @@ export default {
     :style="style"
   >
     <h2>
-      Congratulations! You have completed the entire game! You have two options going forward.
+      {{ $t("endgame.restart.congratulations") }}
     </h2>
     <h3>
-      Option 1: Restart the game from the beginning. This is your {{ $legacyText(_s(formattedCompletion)) }} completion of the game,
-      so currently you will gain a permanent {{ $legacyText(_s(formatX(currentCompletions))) }} multiplier to the primary currency
-      of the next update. You can improve this by getting more game completions. Before the game restarts, your savefile
-      will be exported to your clipboard. It is recommended that you hold on to this savefile in case something happens.
+      {{ $t("endgame.restart.option", { count: currentCompletions, multiplier: formatX(currentCompletions) }) }}
     </h3>
     <div class="c-new-game-button-container">
       <button
@@ -66,15 +56,12 @@ export default {
         :class="{ 'c-new-game-button--unclickable': performingAction }"
         @click="restartGame"
       >
-        Restart the Game
+        {{ $t("endgame.restart.restart") }}
       </button>
     </div>
     <br>
     <h3>
-      Option 2: Continue playing the game. Currently, there is not a lot of playable content beyond this point. You may keep
-      going if you wish, but the options for how to progress beyond this point are limited. You also will not gain any
-      additional boosts to the next update if you keep going from this point. Your savefile will also be exported if you
-      choose this option so that you may go back if you change your mind.
+      {{ $t("endgame.restart.continueOption") }}
     </h3>
     <div class="c-new-game-button-container">
       <button
@@ -82,7 +69,7 @@ export default {
         :class="{ 'c-new-game-button--unclickable': performingAction }"
         @click="keepGoing"
       >
-        Keep Going
+        {{ $t("endgame.restart.continue") }}
       </button>
     </div>
   </div>

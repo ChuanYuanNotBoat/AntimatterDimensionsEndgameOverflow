@@ -235,3 +235,10 @@ test('static audit traverses real named slots instead of dropping modal and chal
   assert.ok(report.references['terms.matter'].some(ref => ref.file.includes('ClassicDivineDimensionTab')));
   assert.ok(report.findings.some(finding => finding.file?.includes('EnterCompressionModal') && finding.text === 'Enter'));
 });
+
+test('new UI literals distinguish attributes and duplicate occurrences, ignoring line movement', () => {
+  const { newDisplayLiterals } = require('../scripts/i18n-audit.cjs');
+  const old = { type: 'hardcoded-ui-english', text: 'Reset all', file: 'Dialog.vue', line: 3 };
+  const tooltip = { ...old, attribute: 'title' };
+  assert.deepEqual(newDisplayLiterals([{ ...old, line: 5 }, tooltip, old], [old]), [tooltip, old]);
+});

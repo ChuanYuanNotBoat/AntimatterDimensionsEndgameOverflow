@@ -86,6 +86,7 @@ export function installBrowserAudit(windowRef, i18n) {
     }
     return { component: component ?? "DOM", location: path.join(" > ") };
   }
+  const displayAttributes = ["ach-tooltip", "aria-label", "title", "placeholder", "alt"];
   function scan(root = documentRef.body) {
     if (!root) return;
     const walker = documentRef.createTreeWalker(root, windowRef.NodeFilter.SHOW_TEXT);
@@ -96,6 +97,13 @@ export function installBrowserAudit(windowRef, i18n) {
       if (!element || element.closest("script,style,code,pre,textarea,input,[contenteditable],.CodeMirror,.c-automator-editor,.c-news-ticker")) continue;
       if (!element.getClientRects().length) continue;
       inspect(node.textContent, { ...i18n.state, ...sourceContext(element) });
+    }
+    for (const element of root.querySelectorAll(displayAttributes.map(name => `[${name}]`).join(","))) {
+      if (!element.getClientRects().length) continue;
+      for (const attribute of displayAttributes) {
+        const text = element.getAttribute(attribute);
+        if (text) inspect(text, { ...i18n.state, ...sourceContext(element), attribute });
+      }
     }
     // Also inspect whole small display elements to catch phrases split across number/highlight slots.
     for (const element of root.querySelectorAll("button,label")) {
@@ -156,5 +164,5 @@ export function installBrowserAudit(windowRef, i18n) {
     }, 250);
   });
   observer.observe(documentRef.documentElement, { subtree: true, childList: true, characterData: true, attributes: true,
-    attributeFilter: ["lang"] });
+    attributeFilter: ["lang", ...displayAttributes] });
 }

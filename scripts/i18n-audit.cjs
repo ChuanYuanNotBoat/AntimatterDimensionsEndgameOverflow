@@ -174,6 +174,14 @@ async function audit() {
             reason: 'visible-template-literal-candidate', text: literal.slice(0, 500) });
         }
         for (const attribute of node.attrsList ?? []) {
+          const displayAttr = /^(?:(:|v-bind:))?(ach-tooltip|aria-label|title|placeholder|alt)$/u.exec(attribute.name);
+          if (displayAttr) {
+            const literal = displayAttr[1] ? /^(['"])(.+)\1$/u.exec(attribute.value)?.[2] : attribute.value;
+            if (literal && /[A-Za-z]{3,}/u.test(literal)) addFinding({
+              type: 'hardcoded-ui-english', file: relativeFile, line, attribute: displayAttr[2],
+              reason: 'display-attribute-literal-candidate', text: literal.slice(0, 500),
+            });
+          }
           if (node.tag === 'LocalizedText' && attribute.name === 'id') keyReferences.push({ key: attribute.value, file: relativeFile, line });
           if (/^(?::|v-bind:)/u.test(attribute.name) || ['v-if', 'v-else-if', 'v-show', 'v-text', 'v-html'].includes(attribute.name)) inspectExpression(attribute.value, line);
         }
@@ -286,9 +294,30 @@ async function audit() {
   return { version: 2, note: 'Static findings and dependency candidates require review. Fallback, duplicates and mixed output are not automatic defects.',
     counts, findingCounts, domains, findings, candidates, references };
 }
+function newDisplayLiterals(current, baseline) {
+  const counts = new Map();
+  const identity = item => JSON.stringify([item.file, item.attribute, item.text]);
+  for (const item of baseline.filter(f => f.type === 'hardcoded-ui-english')) {
+    const key = identity(item);
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return current.filter(item => {
+    if (item.type !== 'hardcoded-ui-english') return false;
+    const key = identity(item);
+    if (!counts.get(key)) return true;
+    counts.set(key, counts.get(key) - 1);
+    return false;
+  });
+}
+
 if (require.main === module) audit().then(report => {
+  const baseline = process.argv.indexOf('--baseline');
+  if (baseline !== -1) {
+    const previous = JSON.parse(fs.readFileSync(process.argv[baseline + 1], 'utf8'));
+    report.newDisplayLiterals = newDisplayLiterals(report.findings, previous.findings);
+  }
   if (process.argv.includes('--json')) console.log(JSON.stringify(report, null, 2));
   else console.log(JSON.stringify({ ...report, findings: report.findings.slice(0, 20), candidates: report.candidates.slice(0, 12) }, null, 2));
   if (process.argv.includes('--strict') && report.findings.some(finding => policy.acceptance.errors.includes(finding.type))) process.exitCode = 1;
 }).catch(error => { console.error(error); process.exitCode = 1; });
-module.exports = { audit, localized, domainFor, enumerateKeys, parameterNames };
+module.exports = { audit, newDisplayLiterals, localized, domainFor, enumerateKeys, parameterNames };

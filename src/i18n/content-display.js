@@ -1,12 +1,13 @@
 import { DisplayI18n } from "./display";
-import { resolveText } from "./text-ref";
+import { isTextRef } from "./text-ref";
 import { t } from "./index";
 
 // Translate the complete canonical description before a UI splits it around values or markup.
 // Keep the gameplay config and its formula callbacks untouched.
 export function localizedDescription(config, scope) {
-  return { ...config, description: () => {
-    const description = resolveText(config.description);
+  return { ...config, descriptionIsLocalized: true, description: () => {
+    const description = typeof config.description === "function" ? config.description() : config.description;
+    if (isTextRef(description)) return description;
     // These complete optional sentences are appended by the EC gameplay config.
     // Translate them independently so adding a Pelle warning doesn't break the main description.
     const parts = scope.startsWith("eternity-challenges:")

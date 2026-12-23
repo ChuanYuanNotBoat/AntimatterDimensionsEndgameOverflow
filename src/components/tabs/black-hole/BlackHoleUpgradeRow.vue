@@ -1,5 +1,6 @@
 <script>
 import BlackHoleUpgradeButton from "@/components/tabs/black-hole/BlackHoleUpgradeButton";
+import { textRef } from "@/i18n/text-ref";
 
 export default {
   name: "BlackHoleUpgradeRow",
@@ -16,18 +17,23 @@ export default {
     return {
       isUnlocked: false,
       isPermanent: false,
+      isNumbered: false,
       intervalVal: 0,
       durationVal: 0,
     };
   },
   computed: {
     blackHoleDescription() {
-      return this.blackHole.description(false);
+      return this.isNumbered
+        ? this.$t("blackHole.numberedName", { id: this.blackHole.id })
+        : this.$t("blackHole.name");
     },
     intervalConfig() {
       return {
         upgrade: this.blackHole.intervalUpgrade,
-        description: () => `Reduce ${this.blackHoleDescription}'s inactive time by ${formatPercents(0.2)}`,
+        description: () => textRef("blackHole.upgrade.inactive", {
+          hole: this.blackHoleDescription, amount: formatPercents(0.2)
+        }),
         effectTitle: "Current interval",
         formatEffect: () => `${TimeSpan.fromSeconds(new Decimal(this.blackHole.rawInterval)).toStringShort(false)}`
       };
@@ -35,7 +41,9 @@ export default {
     powerConfig() {
       return {
         upgrade: this.blackHole.powerUpgrade,
-        description: () => `Make ${this.blackHoleDescription} ${formatPercents(0.35)} stronger`,
+        description: () => textRef("blackHole.upgrade.power", {
+          hole: this.blackHoleDescription, amount: formatPercents(0.35)
+        }),
         effectTitle: "Current power",
         formatEffect: value => `${formatX(value, 2, 2)}`
       };
@@ -43,7 +51,9 @@ export default {
     durationConfig() {
       return {
         upgrade: this.blackHole.durationUpgrade,
-        description: () => `Extend ${this.blackHoleDescription}'s duration by ${formatPercents(0.3)}`,
+        description: () => textRef("blackHole.upgrade.duration", {
+          hole: this.blackHoleDescription, amount: formatPercents(0.3)
+        }),
         effectTitle: "Current duration",
         formatEffect: () => `${TimeSpan.fromSeconds(new Decimal(this.blackHole.duration)).toStringShort(false)}`
       };
@@ -54,6 +64,7 @@ export default {
       const bh = this.blackHole;
       this.isUnlocked = bh.isUnlocked;
       this.isPermanent = bh.isPermanent;
+      this.isNumbered = RealityUpgrade(20).isBought;
       // We pull directly from the black hole data here (and in formatEffect above) because there are other sources
       // which also affect them, and this is the only place where these values are displayed directly in-game. Then
       // we use these values as keys so that the buttons are forced to re-render immediately if they're ever changed

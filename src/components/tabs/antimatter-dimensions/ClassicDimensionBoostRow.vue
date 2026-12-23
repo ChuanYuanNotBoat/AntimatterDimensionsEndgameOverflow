@@ -1,4 +1,5 @@
 <script>
+import { isTextRef, resolveText } from "@/i18n/text-ref";
 import PrimaryButton from "@/components/PrimaryButton";
 
 export default {
@@ -25,6 +26,11 @@ export default {
     };
   },
   computed: {
+    boostDescription() {
+      if (!isTextRef(this.unlockedByBoost)) return this.$legacyText(_s(this.unlockedByBoost));
+      const text = resolveText(this.unlockedByBoost);
+      return text.charAt(0).toUpperCase() + text.slice(1);
+    },
     isDoomed: () => Pelle.isDoomed,
     dimName() {
       return this.$t("ui.dimensionName", {
@@ -101,7 +107,7 @@ export default {
       @click.exact="dimensionBoost(true)"
       @click.shift.exact="dimensionBoost(false)"
     >
-      {{ $legacyText(_s(unlockedByBoost)) }}
+      {{ boostDescription }}
       <div
         v-if="hasTutorial"
         class="fas fa-circle-exclamation l-notification-icon"

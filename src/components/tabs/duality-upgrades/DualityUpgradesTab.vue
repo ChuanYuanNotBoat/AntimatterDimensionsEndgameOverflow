@@ -17,8 +17,9 @@ export default {
   },
   computed: {
     upgrades: () => DualityUpgrades.all,
-    lockTooltip: () => `Requirement locks only prevent manual and automated actions. Any related upgrades
-      will not be disabled and may still cause requirements to be failed.`,
+    lockTooltip() {
+      return this.$t("ade.267bd04d5da64889");
+    },
   },
   methods: {
     update() {

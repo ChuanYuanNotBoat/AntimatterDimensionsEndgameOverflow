@@ -31,6 +31,35 @@ function actual() {
   return setup(catalogs, [...terms, ...JSON.parse(read("src/i18n/adechinese-rules.json"))]);
 }
 
+test("reported upgrade, confirmation, player name and collider messages survive language changes", () => {
+  const { service } = actual();
+  service.setLocale("zh-CN");
+  assert.equal(service.t("blackHole.upgrade.power", {
+    hole: service.t("blackHole.numberedName", { id: 1 }), amount: "35%"
+  }), "将黑洞 1 的强度提高 35%");
+  assert.equal(service.t("blackHole.upgrade.inactive", {
+    hole: service.t("blackHole.name"), amount: "20%"
+  }), "使黑洞的休眠时间缩短 20%");
+  assert.equal(service.t("dimensions.button.continuum"), "连续统：");
+  assert.equal(service.t("dimensions.button.namelessCap"), "已被无名氏粉碎");
+  assert.equal(service.t("automator.constants.deleteWarning", { count: 2, amount: "2" }), "这将永久删除 2 个常量！");
+  for (const name of ["Antimatter", "Black"]) {
+    assert.equal(service.t("speedrun.name.preview", { name }), `你的新名称为 ${name}`);
+  }
+  assert.match(service.t("collider.nullifiedReward", { resource: "反物质", effect: "^2" }), /虚无粒子/u);
+  assert.equal(service.t("terms.celestialDilatedTime"), "天界膨胀时间");
+  assert.equal(service.t("terms.celestialTachyonParticle", {}, "plural"), "天界快子粒子");
+  assert.equal(service.t("terms.matterUniverse"), "物质宇宙");
+  assert.match(service.t("collider.strongestDecay", { resource: "反物质", softcap: "1e100" }), /1e100/u);
+  service.setLocale("en");
+  assert.equal(service.t("blackHole.upgrade.power", {
+    hole: service.t("blackHole.numberedName", { id: 1 }), amount: "35%"
+  }), "Make Black Hole 1 35% stronger");
+  assert.equal(service.t("speedrun.name.preview", { name: "Black" }), "Your new name will be Black");
+  assert.equal(service.t("automator.constants.deleteWarning", { count: 1, amount: "1" }),
+    "This will irreversibly delete 1 constant!");
+});
+
 test("reported Hell, analysis and Infinity upgrade messages translate complete sentences and restore English", () => {
   const { service, display } = actual();
   service.setLocale("zh-CN");
@@ -215,6 +244,149 @@ function renderComponent(file, state = {}, globals = {}, computed = {}) {
   const text = node => node.text ?? (node.children ?? []).map(text).join('');
   return { ...runtime, view, render: () => text(view._render()).replace(/\s+/gu, ' ').trim() };
 }
+
+test("modern AD buttons distinguish continuum and Nameless caps across a paused locale switch", () => {
+  const { service, view, render } = renderComponent(
+    "src/components/tabs/antimatter-dimensions/ModernAntimatterDimensionRow.vue",
+    { tier: 8, isUnlocked: true, isContinuumActive: true },
+    { formatInt: String, formatHybridFloat: () => "12.5", formatX: () => "1x",
+      AntimatterDimension: () => ({ shortDisplayName: "8th" }) }
+  );
+  assert.match(render(), /Continuum:/u);
+  service.setLocale("zh-CN");
+  assert.match(render(), /连续统：/u);
+  view.isCapped = true;
+  assert.match(render(), /已被无名氏粉碎/u);
+  view.tier = 9;
+  assert.match(render(), /达到当前宇宙极限/u);
+  service.setLocale("en");
+  assert.match(render(), /Universal Limitations Reached/u);
+  view.$destroy();
+});
+
+test("black hole upgrades use complete names before and after unlocking the second hole", () => {
+  const { service } = actual();
+  Vue.observable(service.state);
+  let numbered = false;
+  const context = vm.createContext({
+    BlackHoleUpgradeButton: {},
+    textRef: (key, values) => ({ key, values }),
+    RealityUpgrade: () => ({ isBought: numbered }),
+    formatPercents: value => `${Math.round(value * 100)}%`
+  });
+  const script = read("src/components/tabs/black-hole/BlackHoleUpgradeRow.vue").split("<script>")[1].split("</script>")[0];
+  vm.runInContext(script.replace(/^import .*;$/gm, "").replace("export default", "this.component ="), context);
+  const view = new Vue({
+    ...context.component,
+    propsData: { blackHole: { id: 1, intervalUpgrade: {}, powerUpgrade: {}, durationUpgrade: {} } },
+    methods: { ...context.component.methods, $t: service.t }
+  });
+  const render = config => {
+    const ref = config.description();
+    return service.t(ref.key, ref.values);
+  };
+  view.update();
+  assert.equal(render(view.powerConfig), "Make the Black Hole 35% stronger");
+  service.setLocale("zh-CN");
+  assert.equal(render(view.intervalConfig), "使黑洞的休眠时间缩短 20%");
+  numbered = true;
+  view.update();
+  assert.equal(render(view.powerConfig), "将黑洞 1 的强度提高 35%");
+  assert.equal(render(view.durationConfig), "使黑洞 1的持续时间延长 30%");
+  service.setLocale("en");
+  assert.equal(render(view.powerConfig), "Make Black Hole 1 35% stronger");
+  view.$destroy();
+});
+
+test("Fabrication of Ideals translates all three universe and Doom branches", () => {
+  const { service } = actual();
+  const context = vm.createContext({
+    Decimal: require("break_eternity.js"),
+    DC: new Proxy({}, { get: () => new (require("break_eternity.js"))(1) }),
+    GAME_EVENT: {},
+    Pelle: { isDoomed: false },
+    player: { universes: { current: 0 } },
+    textRef: (key, values = {}) => ({ key, values })
+  });
+  const source = read("src/core/secret-formula/reality/imaginary-upgrades.js")
+    .replace(/^import .*;$/gm, "").replace("export const imaginaryUpgrades", "this.upgrades");
+  vm.runInContext(source, context);
+  const upgrade = context.upgrades.find(entry => entry.id === 15);
+  const render = () => {
+    const ref = upgrade.description();
+    return service.t(ref.key, ref.values);
+  };
+  service.setLocale("zh-CN");
+  assert.match(render(), /反物质维度转换为连续统/u);
+  context.player.universes.current = 2;
+  assert.match(render(), /物质维度转换为连续统/u);
+  context.Pelle.isDoomed = true;
+  assert.equal(render(), "解锁维度之神莱特拉");
+  service.setLocale("en");
+  assert.equal(render(), "Unlock Lai'tela, Celestial of Dimensions");
+});
+
+test("dimension boost descriptions retain full multiplier and power clauses in both layouts", () => {
+  const { service } = actual();
+  Vue.observable(service.state);
+  const Decimal = require("break_eternity.js");
+  const context = vm.createContext({
+    Decimal, t: service.t, I18n: service,
+    formatX: () => "×F16E2.078e266", formatPow: () => "^F14E2.078e266",
+    formatInt: value => String(value),
+    EternityMilestone: { unlockAllND: { isReached: true } },
+    NormalChallenge: () => ({ isRunning: context.challenge8 }),
+    EternityChallenge: () => ({ isRunning: false }),
+    Slabdrill: { isCursed: false }, Ascensions: { dbA: { isUnlocked: true } },
+    Perk: { antimatterNoReset: { isBought: true } }, Pelle: { isDoomed: false },
+    player: { disablePostReality: false }, challenge8: false
+  });
+  vm.runInContext(read("src/i18n/text-ref.js").replace(/^import .*;$/gm, "").replace(/^export /gm, "") +
+    "\nthis.isTextRef = isTextRef; this.resolveText = resolveText;", context);
+  vm.runInContext(read("src/core/dimboost.js").replace(/^import .*;$/gm, "").replace(/^export /gm, "") +
+    "\nthis.DimBoost = DimBoost;", context);
+  Object.defineProperties(context.DimBoost, {
+    purchasedBoosts: { value: new Decimal(7), writable: true, configurable: true },
+    power: { value: 2, configurable: true },
+    exponentialPower: { value: 2, configurable: true },
+    maxDimensionsUnlockable: { value: 8, configurable: true },
+    lockText: { value: null, configurable: true }
+  });
+  const reference = context.DimBoost.unlockedByBoost;
+  const views = ["Modern", "Classic"].map(layout => {
+    const script = read(`src/components/tabs/antimatter-dimensions/${layout}DimensionBoostRow.vue`)
+      .split("<script>")[1].split("</script>")[0];
+    context.PrimaryButton = {};
+    vm.runInContext(script.replace(/^import .*;$/gm, "").replace("export default", "this.component ="), context);
+    const view = new Vue({ ...context.component, methods: { ...context.component.methods, $legacyText: value => value } });
+    view.unlockedByBoost = reference;
+    return view;
+  });
+  for (const view of views) assert.equal(view.boostDescription,
+    "Give a ×F16E2.078e266 multiplier and a +^F14E2.078e266 power to all Dimensions");
+  service.setLocale("zh-CN");
+  for (const view of views) assert.equal(view.boostDescription,
+    "为所有维度提供 ×F16E2.078e266 的倍率加成和 +^F14E2.078e266 的指数加成");
+  service.setLocale("en");
+  for (const view of views) view.$destroy();
+  context.DimBoost.purchasedBoosts = new Decimal(0);
+  context.EternityMilestone.unlockAllND.isReached = false;
+  assert.match(context.resolveText(context.DimBoost.unlockedByBoost), /unlock the 5th Dimension and give a .* to the 1st Dimension/u);
+  context.DimBoost.purchasedBoosts = new Decimal(7);
+  context.challenge8 = true;
+  assert.equal(context.resolveText(context.DimBoost.unlockedByBoost), "Dimension Boosts are currently useless");
+  context.challenge8 = false;
+  context.DimBoost.purchasedBoosts = new Decimal(4);
+  service.setLocale("zh-CN");
+  assert.match(context.resolveText(context.DimBoost.unlockedByBoost), /解锁牺牲，并为第一至第5维度提供/u);
+  context.DimBoost.purchasedBoosts = new Decimal(7);
+  context.Slabdrill.isCursed = true;
+  context.Ascensions.dbA.isUnlocked = false;
+  assert.match(context.resolveText(context.DimBoost.unlockedByBoost), /为你的维度提供/u);
+  context.Perk.antimatterNoReset.isBought = false;
+  context.Achievement = () => ({ canBeApplied: false });
+  assert.match(context.resolveText(context.DimBoost.unlockedByBoost), /重置你的维度，随后为你的维度提供/u);
+});
 
 test('all continuum branches render exactly one complete sentence across locale switches', () => {
   const groups = { antimatterDimension: Object.assign(() => {}, { groupName: 'Antimatter Dimensions' }),

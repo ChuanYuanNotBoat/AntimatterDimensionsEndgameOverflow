@@ -29,17 +29,17 @@ export default {
     @confirm="deleteConstants"
   >
     <template #header>
-      Deleting Automator Constants
+      {{ $t("automator.constants.deleteTitle") }}
     </template>
     <div class="c-modal-message__text">
-      Are you sure you wish to delete all of your currently-defined automator constants?
+      {{ $t("automator.constants.deleteQuestion") }}
       <br>
       <span class="l-lost-text">
-        This will irreversibly delete {{ $legacyText(_s(quantify("constant", constantCount))) }}!
+        {{ $t("automator.constants.deleteWarning", { count: constantCount, amount: formatInt(constantCount) }) }}
       </span>
     </div>
     <template #confirm-text>
-      Delete All
+      {{ $t("automator.constants.deleteAll") }}
     </template>
   </ModalWrapperChoice>
 </template>

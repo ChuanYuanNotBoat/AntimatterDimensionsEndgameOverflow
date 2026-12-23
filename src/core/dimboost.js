@@ -1,3 +1,5 @@
+import { textRef, resolveText } from "../i18n/text-ref";
+
 class DimBoostRequirement {
   constructor(tier, amount) {
     this.tier = tier;
@@ -205,35 +207,40 @@ export class DimBoost {
     const boosts = DimBoost.purchasedBoosts;
     const allNDUnlocked = EternityMilestone.unlockAllND.isReached;
 
-    let newUnlock = "";
+    let newUnlock = null;
     if (!allNDUnlocked && boosts.lt(DimBoost.maxDimensionsUnlockable - 4)) {
-      newUnlock = `unlock the ${formatInt(boosts.add(5))}th Dimension`;
+      newUnlock = textRef("dimensions.boost.unlockDimension", { tier: formatInt(boosts.add(5)) });
     } else if (boosts.eq(4) && !NormalChallenge(10).isRunning && !EternityChallenge(3).isRunning && !Slabdrill.isCursed) {
-      newUnlock = "unlock Sacrifice";
+      newUnlock = textRef("dimensions.boost.unlockSacrifice");
     }
 
-    const formattedMultText = `give a ${formatX(DimBoost.power, 2, 2)} multiplier `;
-    let dimensionRange = `to the 1st Dimension`;
-    if (boosts.gt(0)) dimensionRange = `to Dimensions 1-${Decimal.min(boosts.add(1), 8)}`;
-    if (boosts.gte(DimBoost.maxDimensionsUnlockable - 1)) dimensionRange = `to all Dimensions`;
-    if (boosts.gte(DimBoost.maxDimensionsUnlockable - 1) && Slabdrill.isCursed) dimensionRange = `to your Dimension`;
-    const formattedPowText = Ascensions.dbA.isUnlocked ? `and a +${formatPow(DimBoost.exponentialPower, 2, 3)} power to all Dimensions` : "";
-
-    let boostEffects;
-    if (NormalChallenge(8).isRunning) boostEffects = newUnlock;
-    else if (Ascensions.dbA.isUnlocked && boosts.gte(DimBoost.maxDimensionsUnlockable - 1) && newUnlock === "") {
-      boostEffects = `${formattedMultText} ${formattedPowText}`;
+    let range = textRef("dimensions.boost.rangeFirst");
+    if (boosts.gt(0)) range = textRef("dimensions.boost.range", { p0: String(Decimal.min(boosts.add(1), 8)) });
+    if (boosts.gte(DimBoost.maxDimensionsUnlockable - 1)) range = textRef("dimensions.boost.rangeAll");
+    if (boosts.gte(DimBoost.maxDimensionsUnlockable - 1) && Slabdrill.isCursed) {
+      range = textRef("dimensions.boost.rangeSingle");
     }
-    else if (newUnlock === "") boostEffects = `${formattedMultText} ${dimensionRange} ${formattedPowText}`;
-    else boostEffects = `${newUnlock} and ${formattedMultText} ${dimensionRange} ${formattedPowText}`;
-
-    if (boostEffects === "") return "Dimension Boosts are currently useless";
+    if (NormalChallenge(8).isRunning && !newUnlock) return textRef("dimensions.boost.useless");
+    const allWithPower = Ascensions.dbA.isUnlocked && boosts.gte(DimBoost.maxDimensionsUnlockable - 1) && !newUnlock;
+    const effect = allWithPower ? textRef("dimensions.boost.effectAllPower", () => ({
+      multiplier: formatX(DimBoost.power, 2, 2),
+      power: formatPow(DimBoost.exponentialPower, 2, 3)
+    })) : textRef("dimensions.boost.effect", () => ({
+      multiplier: formatX(DimBoost.power, 2, 2),
+      range: resolveText(range),
+      power: Ascensions.dbA.isUnlocked
+        ? resolveText(textRef("dimensions.boost.powerClause", { power: formatPow(DimBoost.exponentialPower, 2, 3) }))
+        : ""
+    }));
+    const boostEffects = NormalChallenge(8).isRunning ? newUnlock : !newUnlock ? effect
+      : textRef("dimensions.boost.combine", () => ({ unlock: resolveText(newUnlock), effect: resolveText(effect) }));
     const areDimensionsKept = (Perk.antimatterNoReset.isBought || Achievement(111).canBeApplied) &&
       (!player.disablePostReality || (LHC.voidRunning && player.endgame.largeHadronCollider.void.nullified) || (Alpha.isRunning && Alpha.currentStage >= 12)
       || (LHC.voidRunning && NullUpgrade.limerick1.isBought) || SlabdrillUnlocks.eternityChallengeTen.isUnlocked) &&
       ((!Pelle.isDoomed || PelleAchievementUpgrade.achievement111.canBeApplied) || PelleUpgrade.dimBoostResetsNothing.isBought);
-    if (areDimensionsKept) return boostEffects[0].toUpperCase() + boostEffects.substring(1);
-    return `Reset your ${Slabdrill.isCursed ? "Dimension" : "Dimensions"} to ${boostEffects}`;
+    if (areDimensionsKept) return boostEffects;
+    return textRef(Slabdrill.isCursed ? "dimensions.boost.resetDescriptionSingle" : "dimensions.boost.resetDescription",
+      () => ({ effect: resolveText(boostEffects) }));
   }
 
   static get purchasedBoosts() {

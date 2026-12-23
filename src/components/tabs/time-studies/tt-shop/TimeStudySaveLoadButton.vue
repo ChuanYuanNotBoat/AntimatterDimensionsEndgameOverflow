@@ -110,7 +110,7 @@ export default {
     </template>
     <template #menu>
       <div class="l-tt-save-load-btn__menu c-tt-save-load-btn__menu">
-        <span ach-tooltip="Set a custom name (up to 4 ASCII characters)">
+        <span :ach-tooltip="$t('preset.shortName')">
           <input
             type="text"
             size="4"

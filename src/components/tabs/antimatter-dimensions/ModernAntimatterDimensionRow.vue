@@ -52,10 +52,9 @@ export default {
       return this.isShown || this.isUnlocked || this.amount.gt(0);
     },
     boughtTooltip() {
-      if (this.tier === 9 && this.isCapped) return `You cannot hold more than ${format(1)} 9th
-        ${this.isFlipped ? "Matter" : "Antimatter"} Dimension at this time`;
-      if (this.isCapped) return `Nameless prevents the purchase of more than ${format(1)} 8th
-        ${this.isFlipped ? "Matter" : "Antimatter"} Dimension`;
+      const dimension = this.$t(this.isFlipped ? "terms.matterDimension" : "terms.antimatterDimension");
+      if (this.tier === 9 && this.isCapped) return this.$t("dimensions.tooltip.ninthCap", { dimension });
+      if (this.isCapped) return this.$t("dimensions.tooltip.namelessCap", { dimension });
       if (this.isContinuumActive && this.tier !== 9) return this.$t("dimensions.continuumProduction", {
         dimension: this.$t(this.isFlipped ? "terms.matterDimension" : "terms.antimatterDimension", {}, "plural")
       });
@@ -65,16 +64,17 @@ export default {
       return `${AntimatterDimension(this.tier - 2).shortDisplayName} ${this.isFlipped ? "MD" : "AD"}`;
     },
     buttonPrefix() {
-      if (!this.isUnlocked) return "Locked";
-      if (this.tier === 9 && this.isCapped) return "Universal Limitations Reached";
-      if (this.isCapped) return "Shattered by Nameless";
-      if (this.isContinuumActive && this.tier !== 9) return "Continuum: ";
-      return `Buy ${formatInt(this.howManyCanBuy)}`;
+      if (!this.isUnlocked) return this.$t("dimensions.button.locked");
+      if (this.tier === 9 && this.isCapped) return this.$t("dimensions.universalLimit");
+      if (this.isCapped) return this.$t("dimensions.button.namelessCap");
+      if (this.isContinuumActive && this.tier !== 9) return this.$t("dimensions.button.continuum");
+      return this.$t("dimensions.button.buy", { amount: formatInt(this.howManyCanBuy) });
     },
     buttonValue() {
       if (this.isCapped) return "";
       if (this.isContinuumActive && this.tier !== 9) return this.continuumString;
-      const prefix = this.showCostTitle(this.buyUntil10 ? this.until10Cost : this.singleCost) ? "Cost: " : "";
+      const prefix = this.showCostTitle(this.buyUntil10 ? this.until10Cost : this.singleCost)
+        ? this.$t("dimensions.button.cost") : "";
       const suffix = this.isCostsAD ? this.costUnit : (this.isFlipped ? "M" : "AM");
       return `${prefix}${this.costDisplay} ${suffix}`;
     },
@@ -168,7 +168,7 @@ export default {
       class="l-dim-row-multi-button-container c-modern-dim-tooltip-container"
     >
       <div class="c-modern-dim-purchase-count-tooltip">
-        {{ $legacyText(_s(boughtTooltip)) }}
+        {{ boughtTooltip }}
       </div>
       <button
         :class="buttonClass()"
@@ -176,10 +176,10 @@ export default {
       >
         <div :class="buttonTextClass()">
           <div>
-            {{ $legacyText(_s(buttonPrefix)) }}
+            {{ buttonPrefix }}
           </div>
           <div :class="{ 'l-dim-row-small-text': hasLongText }">
-            {{ $legacyText(_s(buttonValue)) }}
+            {{ buttonValue }}
           </div>
           <div
             v-if="hasTutorial"

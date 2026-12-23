@@ -239,7 +239,10 @@ export default {
         class="c-large-hadron-collider-entropy"
         v-if="canSeeEntropy3"
       >
-        The {{ isFlipped ? "Matter" : "Antimatter" }} decay is slightly stronger again past {{ format(amSoftcap3, 2, 2) }}.
+        {{ $t("collider.strongestDecay", {
+          resource: $t(isFlipped ? "terms.matter" : "terms.antimatter", {}, "alias1"),
+          softcap: format(amSoftcap3, 2, 2)
+        }) }}
       </div>
       <div
         class="c-large-hadron-collider-entropy"
