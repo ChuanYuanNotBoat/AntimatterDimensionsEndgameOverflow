@@ -137,6 +137,16 @@ test('instability rewrite is equivalent and avoids premature x4 overflow', () =>
 
 test('glyph display uses Decimal percentage, not native numeric coercion', () => {
   const ui = load('components/tabs/glyphs/GlyphLevelsAndWeights.vue');
-  assert.match(ui, /formatDecimalPercents\(new Decimal\(this\.factors\.perkShop\)\.sub\(1\), 1\)/);
+  const Decimal = require('break_eternity.js');
+  const script = ui.split('<script>')[1].split('</script>')[0].replace(/^import .*;$/gm, '');
+  const component = require('node:vm').runInNewContext(script.replace('export default', 'const component =') +
+    '\ncomponent;', { Decimal, ToggleButton: {}, SliderComponent: {}, formatPostBreak: x => {
+      assert.ok(x instanceof Decimal && Decimal.isFinite(x));
+      return x.toString();
+    } });
+  const format = perkShop => component.computed.formatPerkShop.call({ factors: { perkShop } });
+  assert.equal(format(new Decimal(3)), '200%');
+  const huge = new Decimal(Number.MAX_VALUE);
+  assert.equal(format(huge), huge.times(100).toString() + '%');
   assert.match(ui, /!Decimal\.eq\(glyphFactors\.perkShop, 1\)/);
 });

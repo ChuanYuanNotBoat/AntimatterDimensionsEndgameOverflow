@@ -1,4 +1,5 @@
 <script>
+import { galaxyCountText } from "./galaxy-count";
 import PrimaryButton from "@/components/PrimaryButton";
 
 export default {
@@ -9,12 +10,7 @@ export default {
   data() {
     return {
       type: GALAXY_TYPE.NORMAL,
-      galaxies: {
-        normal: new Decimal(),
-        replicanti: new Decimal(),
-        dilation: new Decimal(),
-        free: new Decimal()
-      },
+      sumText: "",
       requirement: {
         tier: 1,
         amount: 0
@@ -67,23 +63,6 @@ export default {
         boosts: this.$t("terms.dimensionBoost", {}, "plural")
       });
     },
-    sumText() {
-      const parts = [Decimal.max(this.galaxies.normal, GalacticPowers.galacticAscension.isUnlocked ? 1 : 0)];
-      if (this.galaxies.replicanti.gt(0)) parts.push(this.galaxies.replicanti);
-      if (this.galaxies.dilation.gt(0)) parts.push(this.galaxies.dilation);
-      if (this.galaxies.free.gt(0)) parts.push(this.galaxies.free);
-      let sum;
-      if (GalacticPowers.galacticAscension.isUnlocked) sum = parts.map(this.formatGalaxies).join(" × ");
-      if (!GalacticPowers.galacticAscension.isUnlocked) sum = parts.map(this.formatGalaxies).join(" + ");
-      if (parts.length >= 2) {
-        if (GalacticPowers.galacticAscension.isUnlocked) {
-          const product = parts.reduce(Decimal.prodReducer);
-          return `${sum} = ${this.formatGalaxies(product)}`;
-        }
-        return `${sum} = ${this.formatGalaxies(parts.decimalSum())}`;
-      }
-      return sum;
-    },
     typeName() {
       const galaxies = this.$t(this.isFlipped ? "terms.matterGalaxy" : "terms.antimatterGalaxy", {}, "plural");
       switch (this.type) {
@@ -122,10 +101,7 @@ export default {
   methods: {
     update() {
       this.type = Galaxy.type;
-      this.galaxies.normal.copyFrom(player.galaxies.add(GalaxyGenerator.galaxies));
-      this.galaxies.replicanti.copyFrom(Replicanti.galaxies.total);
-      this.galaxies.dilation.copyFrom(player.dilation.totalTachyonGalaxies);
-      this.galaxies.free.copyFrom(GalacticPower.freeGalaxies);
+      this.sumText = galaxyCountText(this.formatGalaxies);
       const requirement = Galaxy.requirement;
       this.requirement.amount = requirement.amount;
       this.requirement.tier = requirement.tier;
@@ -143,7 +119,7 @@ export default {
       manualRequestGalaxyReset(this.canBulkBuy && bulk);
     },
     formatGalaxies(num) {
-      return new Decimal(num).gt(1e8) ? format(num, 2) : formatInt(num);
+      return new Decimal(num).gt(1e8) ? formatPostBreak(num, 2, 0) : formatInt(num);
     },
   }
 };

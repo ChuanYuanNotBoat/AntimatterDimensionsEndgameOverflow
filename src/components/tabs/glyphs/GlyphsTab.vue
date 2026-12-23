@@ -74,13 +74,15 @@ export default {
       this.showEvenMoreHigherInstability = player.records.bestEndgame.glyphLevel.gt(800000);
       this.showStillEvenMoreHigherInstability = player.records.bestEndgame.glyphLevel.gt(2000000);
       this.showHighestInstability = player.records.bestEndgame.glyphLevel.gt(8000000);
-      this.instabilityThreshold.copyFrom(Decimal.floor(Glyphs.instabilityThreshold.times(Effects.product(EndgameUpgrade(25), Ra.unlocks.glyphLevelBuff))));
-      this.hyperInstabilityThreshold.copyFrom(Decimal.floor(Glyphs.hyperInstabilityThreshold.times(Effects.product(EndgameUpgrade(25), Ra.unlocks.glyphLevelBuff))));
-      this.extremeInstabilityThreshold.copyFrom(Decimal.floor(Glyphs.extremeInstabilityThreshold.times(Effects.product(EndgameUpgrade(25), Ra.unlocks.glyphLevelBuff))));
-      this.immenseInstabilityThreshold.copyFrom(Decimal.floor(Glyphs.immenseInstabilityThreshold.times(Effects.product(EndgameUpgrade(25), Ra.unlocks.glyphLevelBuff))));
-      this.extensiveInstabilityThreshold.copyFrom(Decimal.floor(Glyphs.extensiveInstabilityThreshold.times(Effects.product(EndgameUpgrade(25), Ra.unlocks.glyphLevelBuff))));
-      this.prodigiousInstabilityThreshold.copyFrom(Decimal.floor(Glyphs.prodigiousInstabilityThreshold.times(Effects.product(EndgameUpgrade(25), Ra.unlocks.glyphLevelBuff))));
-      this.ultimateInstabilityThreshold.copyFrom(Decimal.floor(Glyphs.ultimateInstabilityThreshold.times(Effects.product(EndgameUpgrade(25), Ra.unlocks.glyphLevelBuff))));
+      const weights = GameCache.staticGlyphWeights.value;
+      const multiplier = Effects.productDecimal(EndgameUpgrade(25), Ra.unlocks.glyphLevelBuff);
+      this.instabilityThreshold.copyFrom(weights.instability.times(multiplier).floor());
+      this.hyperInstabilityThreshold.copyFrom(weights.hyperInstability.times(multiplier).floor());
+      this.extremeInstabilityThreshold.copyFrom(weights.extremeInstability.times(multiplier).floor());
+      this.immenseInstabilityThreshold.copyFrom(weights.immenseInstability.times(multiplier).floor());
+      this.extensiveInstabilityThreshold.copyFrom(weights.extensiveInstability.times(multiplier).floor());
+      this.prodigiousInstabilityThreshold.copyFrom(weights.prodigiousInstability.times(multiplier).floor());
+      this.ultimateInstabilityThreshold.copyFrom(weights.ultimateInstability.times(multiplier).floor());
       this.isInCelestialReality = isInCelestialReality();
       this.canAmplify = Enslaved.isUnlocked && !this.isInCelestialReality;
       this.autoRestartCelestialRuns = player.options.retryCelestial;
@@ -173,24 +175,24 @@ export default {
           <br>
           {{ $t('ade.f5d6b21544e9adcd') }}
           <br>
-          {{ $t('ade.24f33e7ca9fa0193', { p0: $legacyText(_s(formatInt(instabilityThreshold))) }) }}
+          {{ $t('ade.24f33e7ca9fa0193', { p0: $legacyText(_s(formatHybridLarge(instabilityThreshold, 3))) }) }}
           <br>
-          {{ $t('ade.abd8210f19d6e02a', { p0: $legacyText(_s(formatInt(hyperInstabilityThreshold))) }) }}
+          {{ $t('ade.abd8210f19d6e02a', { p0: $legacyText(_s(formatHybridLarge(hyperInstabilityThreshold, 3))) }) }}
           <br>
           <div v-if="showHigherInstability">
-            {{ $t('ade.a193903da4774f94', { p0: $legacyText(_s(formatInt(extremeInstabilityThreshold))) }) }}
+            {{ $t('ade.a193903da4774f94', { p0: $legacyText(_s(formatHybridLarge(extremeInstabilityThreshold, 3))) }) }}
           </div>
           <div v-if="showMoreHigherInstability">
-            {{ $t('ade.76c2ced6d8589bff', { p0: $legacyText(_s(formatInt(immenseInstabilityThreshold))) }) }}
+            {{ $t('ade.76c2ced6d8589bff', { p0: $legacyText(_s(formatHybridLarge(immenseInstabilityThreshold, 3))) }) }}
           </div>
           <div v-if="showEvenMoreHigherInstability">
-            {{ $t('ade.a0b686780fbe1824', { p0: $legacyText(_s(formatInt(extensiveInstabilityThreshold))) }) }}
+            {{ $t('ade.a0b686780fbe1824', { p0: $legacyText(_s(formatHybridLarge(extensiveInstabilityThreshold, 3))) }) }}
           </div>
           <div v-if="showStillEvenMoreHigherInstability">
-            {{ $t('ade.24541aac084808cc', { p0: $legacyText(_s(formatInt(prodigiousInstabilityThreshold))) }) }}
+            {{ $t('ade.24541aac084808cc', { p0: $legacyText(_s(formatHybridLarge(prodigiousInstabilityThreshold, 3))) }) }}
           </div>
           <div v-if="showHighestInstability">
-            {{ $t('ade.317bacf427b0d176', { p0: $legacyText(_s(formatInt(ultimateInstabilityThreshold))) }) }}
+            {{ $t('ade.317bacf427b0d176', { p0: $legacyText(_s(formatHybridLarge(ultimateInstabilityThreshold, 3))) }) }}
           </div>
         </div>
         <SingleGlyphCustomzationPanel />

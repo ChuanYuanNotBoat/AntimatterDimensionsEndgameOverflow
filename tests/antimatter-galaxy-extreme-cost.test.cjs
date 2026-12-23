@@ -11,7 +11,7 @@ Decimal.prototype.valueOf = () => { throw new Error('Implicit conversion from De
 function world({ reduction = 1, modifier = 1, scale = 1, discount = 0, distant = 100, remote = 800 } = {}) {
   const effect = value => ({ effectOrDefault: () => value });
   const context = vm.createContext({
-    Decimal, Math, console,
+    Decimal, Math, console, SlabdrillUnlocks: { galaxy: { isUnlocked: false } },
     DC: { D0: new Decimal(0), D1: new Decimal(1), NUMMAX: new Decimal(Number.MAX_VALUE),
       BEMAX: new Decimal('10^^9000000000000000') },
     player: { galaxies: new Decimal(0), disablePostReality: false },
@@ -36,7 +36,7 @@ function world({ reduction = 1, modifier = 1, scale = 1, discount = 0, distant =
   });
   vm.runInContext(read('finite-decimal.js').replace(/^export /gm, ''), context);
   vm.runInContext(read('galaxy.js').split('\nfunction galaxyReset()')[0]
-    .replace(/^import .*;\n/gm, '').replace(/^export /gm, '') + '\nthis.Galaxy = Galaxy;', context);
+    .replace(/^import\s+[^;]+;\s*/gm, '').replace(/^export /gm, '') + '\nthis.Galaxy = Galaxy;', context);
   return context;
 }
 
@@ -113,7 +113,7 @@ test('extreme scaling reductions keep AG prices growing with purchased Galaxies'
 test('Galactic Power retains a positive Decimal remote reduction beyond the Number range', () => {
   const context = world();
   context.Currency = { galacticPower: { value: Decimal.fromComponents(1, 11, 266.31765) } };
-  vm.runInContext(read('secret-formula/endgame/galactic-power.js').replace(/^import .*;\n/gm, '')
+  vm.runInContext(read('secret-formula/endgame/galactic-power.js').replace(/^import\s+[^;]+;\s*/gm, '')
     .replace('export const galacticPowerRewards =', 'this.rewards ='), context);
   const reduction = context.rewards.remoteGalaxyPower.effect();
   finite(reduction);

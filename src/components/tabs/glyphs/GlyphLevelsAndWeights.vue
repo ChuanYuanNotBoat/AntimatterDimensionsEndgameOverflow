@@ -25,12 +25,12 @@ export default {
   computed: {
     gridStyle() {
       // Column specifications: {factor_name, math_operator, factor_value, weight_adjustment, padding}
-      const columns = this.adjustVisible ? "30% 3% 17% 48% 2%" : "80% 5% 15%";
+      const columns = `minmax(0, 1fr) 1.6rem max-content${this.adjustVisible ? " 48% 2%" : ""}`;
       return {
         width: "100%",
         "-ms-grid-columns": columns,
         "grid-template-columns": columns,
-        "grid-auto-rows": "1fr",
+        "grid-auto-rows": "minmax(2.8rem, auto)",
       };
     },
     adjustOutlineStyle() {
@@ -38,7 +38,8 @@ export default {
       return `grid-row: 1 / ${rows + 1}; -ms-grid-row: 1; -ms-grid-row-span: ${rows};`;
     },
     formatPerkShop() {
-      return formatDecimalPercents(new Decimal(this.factors.perkShop).sub(1), 1);
+      const percent = new Decimal(this.factors.perkShop).sub(1).times(100);
+      return `${formatPostBreak(percent, 2, 1)}%`;
     },
     sliderProps() {
       return {
@@ -224,7 +225,7 @@ export default {
     },
     factorString(source) {
       const name = this.adjustVisible ? source.name.substring(0, 4) : source.name;
-      return `${format(source.coeff, 2, 4)}×${name}^${format(source.exp, 2, 3)}`;
+      return `${format(source.coeff, 2, 4)}×${name}^\u200b${format(source.exp, 2, 3)}`;
     }
   }
 };
@@ -564,7 +565,24 @@ function roundPreservingSum(data) {
 </template>
 
 <style scoped>
+.l-glyph-levels-and-weights__factor,
+.l-glyph-levels-and-weights__factor-val {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.l-glyph-levels-and-weights__operator {
+  justify-content: center;
+  padding-left: 0;
+}
+
+.l-glyph-levels-and-weights__factor-val {
+  max-width: 13rem;
+  padding: 0.3rem 1.4rem 0.3rem 0;
+}
+
 .l-glyph-level-and-weights-note {
-  grid-column: 1 / 5;
+  grid-column: 1 / -1;
 }
 </style>

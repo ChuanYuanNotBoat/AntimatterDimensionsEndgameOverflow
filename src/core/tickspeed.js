@@ -16,25 +16,43 @@ function combineGalaxyCounts(sources) {
     : sources.reduce((total, count) => boundedPositiveSum(total, count), DC.D0);
 }
 
-export function actualBaseGalaxiesBeforeOverflow() {
-  return combineGalaxyCounts([Replicanti.galaxies.total, player.galaxies, player.dilation.totalTachyonGalaxies,
-    GalaxyGenerator.galaxies, GalacticPower.freeGalaxies]);
-}
-
-export function galacticInstability() {
-  const withoutGeneration = combineGalaxyCounts([Replicanti.galaxies.total, player.galaxies,
+function galaxiesWithoutGenerator() {
+  return combineGalaxyCounts([Replicanti.galaxies.total, player.galaxies,
     player.dilation.totalTachyonGalaxies, GalacticPower.freeGalaxies]);
-  return boundedPositivePower(withoutGeneration.div(DC.NUMMAX).max(1), 2 / 3);
 }
 
-export function actualBaseGalaxies() {
-  return actualBaseGalaxiesBeforeOverflow().div(galacticInstability());
+export function actualBaseGalaxiesBeforeOverflow(base = galaxiesWithoutGenerator()) {
+  return combineGalaxyCounts([base, GalaxyGenerator.galaxies]);
+}
+
+export function galacticInstability(base = galaxiesWithoutGenerator()) {
+  return boundedPositivePower(base.div(DC.NUMMAX).max(1), 2 / 3);
+}
+
+function applyGalacticInstability(count, base) {
+  if (!base.gt(DC.NUMMAX)) return count;
+  // At high layers x and (x / M)^(2/3) can round to the same Decimal.
+  // Evaluate the remaining power directly before that division loses it.
+  if (count.eq(base)) {
+    return boundedPositiveProduct(DC.NUMMAX, boundedPositivePower(base.div(DC.NUMMAX), 1 / 3));
+  }
+  return count.div(galacticInstability(base));
+}
+
+export function actualBaseGalaxies(details = null) {
+  const base = galaxiesWithoutGenerator();
+  if (details) details.base = base;
+  if (GalacticPowers.galacticAscension.isUnlocked) {
+    return boundedPositiveProduct(applyGalacticInstability(base, base), GalaxyGenerator.galaxies.max(1));
+  }
+  return applyGalacticInstability(actualBaseGalaxiesBeforeOverflow(base), base);
 }
 
 export function actualBaseGalaxiesWithoutGeneration() {
-  return GalacticPowers.galacticAscension.isUnlocked
-    ? actualBaseGalaxies().div(GalaxyGenerator.galaxies.max(1))
-    : actualBaseGalaxies().sub(GalaxyGenerator.galaxies);
+  const base = galaxiesWithoutGenerator();
+  if (GalacticPowers.galacticAscension.isUnlocked) return applyGalacticInstability(base, base);
+  const generated = GalaxyGenerator.galaxies;
+  return applyGalacticInstability(boundedPositiveSum(base, generated), base).sub(generated);
 }
 
 function boundedEffectProduct(initial, sources) {
@@ -122,11 +140,7 @@ export function effectiveBaseGalaxies(excludedSource = null, details = null) {
   }
 
   const sources = [galaxies, generatedGalaxies, replicantiGalaxies, freeGalaxies, extraGalaxies];
-  if (GalacticPowers.galacticAscension.isUnlocked) {
-    return sources.reduce((total, value) => boundedPositiveProduct(total, new Decimal(value).max(1)), DC.D1)
-      .div(galacticInstability());
-  }
-  return sources.reduce((total, value) => boundedPositiveSum(total, value), DC.D0).div(galacticInstability());
+  return applyGalacticInstability(combineGalaxyCounts(sources), galaxiesWithoutGenerator());
 }
 
 export function getTickSpeedMultiplier(galaxyCount = null) {

@@ -1,16 +1,12 @@
 <script>
+import { galaxyCountText } from "./galaxy-count";
+
 export default {
   name: "ModernAntimatterGalaxyRow",
   data() {
     return {
       type: GALAXY_TYPE.NORMAL,
-      galaxies: {
-        normal: new Decimal(),
-        replicanti: new Decimal(),
-        dilation: new Decimal(),
-        free: new Decimal(),
-        unstable: new Decimal()
-      },
+      sumText: "",
       requirement: {
         tier: 1,
         amount: 0
@@ -63,25 +59,6 @@ export default {
         boosts: this.$t("terms.dimensionBoost", {}, "plural")
       });
     },
-    sumText() {
-      const parts = [Decimal.max(this.galaxies.normal, GalacticPowers.galacticAscension.isUnlocked ? 1 : 0)];
-      if (this.galaxies.replicanti.gt(0)) parts.push(this.galaxies.replicanti);
-      if (this.galaxies.dilation.gt(0)) parts.push(this.galaxies.dilation);
-      if (this.galaxies.free.gt(0)) parts.push(this.galaxies.free);
-      let sum;
-      if (GalacticPowers.galacticAscension.isUnlocked) sum = parts.map(this.formatGalaxies).join(" × ");
-      if (!GalacticPowers.galacticAscension.isUnlocked) sum = parts.map(this.formatGalaxies).join(" + ");
-      let all;
-      if (parts.length >= 2) {
-        if (GalacticPowers.galacticAscension.isUnlocked) {
-          all = ` = ${this.formatGalaxies(parts.reduce(Decimal.prodReducer).div(this.galaxies.unstable))}`;
-        } else {
-          all = ` = ${this.formatGalaxies(parts.decimalSum().div(this.galaxies.unstable))}`;
-        }
-      } else all = "";
-      const instability = this.galaxies.unstable.gt(1) ? ` / ${this.formatGalaxies(this.galaxies.unstable)}` : "";
-      return `${sum}<span style="color: red">${instability}</span>${all}`;
-    },
     typeName() {
       const galaxies = this.$t(this.isFlipped ? "terms.matterGalaxy" : "terms.antimatterGalaxy", {}, "plural");
       switch (this.type) {
@@ -121,11 +98,7 @@ export default {
   methods: {
     update() {
       this.type = Galaxy.type;
-      this.galaxies.normal.copyFrom(player.galaxies.add(GalaxyGenerator.galaxies));
-      this.galaxies.replicanti.copyFrom(Replicanti.galaxies.total);
-      this.galaxies.dilation.copyFrom(player.dilation.totalTachyonGalaxies);
-      this.galaxies.free.copyFrom(GalacticPower.freeGalaxies);
-      this.galaxies.unstable.copyFrom(galacticInstability());
+      this.sumText = galaxyCountText(this.formatGalaxies);
       const requirement = Galaxy.requirement;
       this.requirement.amount = requirement.amount;
       this.requirement.tier = requirement.tier;
@@ -149,7 +122,7 @@ export default {
       manualRequestGalaxyReset(this.canBulkBuy && bulk);
     },
     formatGalaxies(num) {
-      return new Decimal(num).gt(1e8) ? format(num, 2) : formatInt(num);
+      return new Decimal(num).gt(1e8) ? formatPostBreak(num, 2, 0) : formatInt(num);
     },
   }
 };
@@ -157,7 +130,7 @@ export default {
 
 <template>
   <div class="reset-container galaxy">
-    <h4>{{ $legacyText(_s(typeName)) }} (<span v-html="$legacyHtml(sumText)" />)</h4>
+    <h4>{{ $legacyText(_s(typeName)) }} ({{ sumText }})</h4>
     <span>{{ requirementTextDisplay }}</span>
     <span v-if="hasIncreasedScaling">{{ $legacyText(_s(costScalingText)) }}</span>
     <button
