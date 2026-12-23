@@ -956,6 +956,7 @@ export function gameLoop(passedDiff, options = {}) {
   // check or else it'll attempt to run the game anyway
   if (Speedrun.isPausedAtStart() || GameEnd.creditsEverClosed) {
     GameUI.update();
+    PerformanceStats.end("Game Update");
     return;
   }
 
@@ -971,11 +972,15 @@ export function gameLoop(passedDiff, options = {}) {
     GameIntervals.gameLoop.stop();
     simulateTime(realDiff / 1000, true);
     realTimeMechanics(realDiff);
+    PerformanceStats.end("Game Update");
     return;
   }
 
   // Run all the functions which only depend on real time and not game time, skipping the rest of the loop if needed
-  if (realTimeMechanics(realDiff)) return;
+  if (realTimeMechanics(realDiff)) {
+    PerformanceStats.end("Game Update");
+    return;
+  }
 
   // Ra-Nameless auto-release stored time (once every 5 ticks)
   if (Enslaved.isAutoReleasing) {
@@ -1461,6 +1466,7 @@ export function gameLoop(passedDiff, options = {}) {
     }
   }
 
+  AchievementTimers.marathon1.check(Currency.antimatter.productionPerSecond.gt(Currency.antimatter.value), 30);
   EventHub.dispatch(GAME_EVENT.GAME_TICK_AFTER);
   GameUI.update();
   player.lastUpdate = thisUpdate;

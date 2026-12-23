@@ -39,6 +39,8 @@ class D {
   }
 }
 
+require('./helpers/decimal-mock.cjs')(D);
+
 function world({ machines = 1e15, logOverride, disabled = false } = {}) {
   class Decimal extends D {
     static log10(value) {

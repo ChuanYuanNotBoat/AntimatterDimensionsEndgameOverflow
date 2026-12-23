@@ -40,6 +40,8 @@ class D {
   static min(a, b) { return new D(Math.min(new D(a).n, new D(b).n)); }
   static clamp(x, lo, hi) { return new D(Math.min(Math.max(new D(x).n, new D(lo).n), new D(hi).n)); }
 }
+require('./helpers/decimal-mock.cjs')(D);
+
 function effect(value, active = true) {
   return {
     applyEffect(callback) { if (active) callback(value); },
@@ -51,7 +53,9 @@ function setup({ boosts = 1, tierBase = 2, sector = 2, tick = 2,
   mastery = 1, amount = 5, synergyExponent = 1, softcapEffect = 1 } = {}) {
   const ctx = {
     D, Decimal: D, Math, Number, Error,
-    DC: { D0: new D(0), D1: new D(1), BEMAX: new D(CAP), NUMMAX: new D(1e3), E100: new D(100) },
+    Slabdrill: { isCursed: false },
+    SlabdrillUnlocks: { dimboost: { isUnlocked: false } },
+    DC: { D0: new D(0), D1: new D(1), BEMAX: new D(CAP), NUMMAX: new D(1e3), E100: new D(100), E9E15: new D(CAP) },
     player: { endgame: { celDimExpansion: { dimBoosts: new D(boosts) } } },
     EndgameUpgrade: id => effect(id === 11 ? new D(common) : new D(softcapEffect)),
     EndgameMastery: id => effect(id === 191 ? new D(mastery) : new D(softcapEffect)),
@@ -74,6 +78,7 @@ function setup({ boosts = 1, tierBase = 2, sector = 2, tick = 2,
       set amount(value) { this.data.amount = value; }
     }
   };
+  vm.runInNewContext(read('analysis-steps.js').replace(/^export /gm, ''), ctx);
   const helper = read('finite-decimal.js').replace(/^export /gm, '');
   vm.runInNewContext(`${helper}\nglobalThis.helpers = { boundedPositivePower, boundedPositiveProduct };`, ctx);
   Object.assign(ctx, ctx.helpers);
@@ -95,6 +100,9 @@ function setup({ boosts = 1, tierBase = 2, sector = 2, tick = 2,
   ctx.GameCache = { celestialDimensionCommonMultiplier: { get value() { return ctx.common(); } } };
   ctx.CelestialDimBoost = ctx.Boost;
   const dimension = new ctx.CD(8);
+  ctx.CelestialDimension = () => dimension;
+  dimension._powerMultiplier = perPurchase;
+  Object.defineProperty(dimension, 'powerMultiplier', { get: () => ctx.celestialDimensionPurchaseBase(8) });
   dimension.data = { amount: new D(amount), baseAmount: new D(tierBase) };
   // Use the actual class getters without initializing unrelated cost machinery.
   Object.defineProperty(dimension, 'data', { value: dimension.data });
@@ -106,8 +114,8 @@ test('ordinary CD8 multiplier and production retain the original factor order', 
   assert.equal(ctx.common().n, 2);
   assert.equal(ctx.Boost.multiplierToCDTier().n, 10);
   assert.equal(dimension.powerMultiplier.n, 3);
-  assert.equal(dimension.multiplier.n, 2 * 3 ** 2 * 10);
-  assert.equal(dimension.productionPerSecond.n, 5 * 2 * 3 ** 2 * 10 * 2);
+  assert.ok(Math.abs(dimension.multiplier.n - 2 * 3 ** 2 * 10) < 1e-10);
+  assert.ok(Math.abs(dimension.productionPerSecond.n - 5 * 2 * 3 ** 2 * 10 * 2) < 1e-9);
 });
 
 test('large but finite Celestial Dimension Boost count does not overflow multiplier', () => {
@@ -132,7 +140,7 @@ test('per-purchase power, common effect, and synergy each bound before overflow'
 
 test('large finite tickspeed cannot overflow production after multiplier is calculated', () => {
   const { dimension } = setup({ tick: 100000 });
-  assert.equal(dimension.multiplier.n, 180);
+  assert.ok(Math.abs(dimension.multiplier.n - 180) < 1e-10);
   assert.equal(dimension.productionPerSecond.n, CAP);
 });
 

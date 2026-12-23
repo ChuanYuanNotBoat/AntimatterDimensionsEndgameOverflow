@@ -110,9 +110,8 @@ export function uncappedRealityMachines(observer = null) {
   return analysisStep(observer, "rounding", "floor", gain, gain.floor());
 }
 
-function imaginaryMachineBase(observer) {
-  let rmLog = boundedPositiveSum(MachineHandler.uncappedRM, 1).log10();
-  rmLog = analysisStep(observer, "rmInput", "override", DC.D1, rmLog);
+function imaginaryMachineBase(rawRmLog, observer) {
+  const rmLog = analysisStep(observer, "rmInput", "override", DC.D1, rawRmLog);
   let base = boundedPositivePower(Decimal.clampMin(rmLog.sub(1000), 0), 2);
   base = analysisStep(observer, "imThreshold", "formula", rmLog, base);
   const late = boundedPositivePower(Decimal.clampMin(rmLog.sub(100000), 1), 0.2);
@@ -123,8 +122,7 @@ function imaginaryMachineBase(observer) {
     boundedPositiveProduct(base, adaptive), adaptive);
 }
 
-function imaginaryMachineExponent(observer) {
-  const rmLog = boundedPositiveSum(MachineHandler.uncappedRM, 1).log10();
+function imaginaryMachineExponent(rmLog, observer) {
   let power = multiplyEffects(DC.D1, [["mastery144", EndgameMastery(144)],
     ["raIM", Ra.unlocks.imaginaryMachines], ["raEP", Ra.unlocks.imaginaryMachineEternityPower]], observer);
   const late = boundedPositiveSum(Decimal.max(Decimal.log10(Decimal.max(rmLog, 1)).sub(45), 0).div(10), 1);
@@ -139,8 +137,9 @@ function imaginaryMachineExponent(observer) {
 
 export function uncappedImaginaryMachineCapacity(observer = null) {
   if (Pelle.isDoomed) return analysisStep(observer, "pelle", "override", DC.D1, new Decimal(1.6e15));
-  const base = analysisStep(observer, "imBase", "override", DC.D1, imaginaryMachineBase(observer));
-  const power = imaginaryMachineExponent(observer);
+  const rmLog = boundedPositiveSum(MachineHandler.uncappedRM, 1).log10();
+  const base = analysisStep(observer, "imBase", "override", DC.D1, imaginaryMachineBase(rmLog, observer));
+  const power = imaginaryMachineExponent(rmLog, observer);
   return analysisStep(observer, "imPower", "power", base, boundedPositivePower(base, power), power);
 }
 

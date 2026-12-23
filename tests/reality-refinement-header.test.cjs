@@ -79,7 +79,8 @@ function runRefinement({ initial, otherInitial, gain, cap }) {
     Glyphs: { removeFromInventory: () => { removed++; } },
   };
   vm.runInNewContext(read('core/glyphs/glyph-purge-handler.js')
-    .replace('export const GlyphSacrificeHandler =', 'globalThis.GlyphSacrificeHandler ='), context);
+    .replace(/^import\s+[^;]+;\s*/gm, '').replace('export const GlyphSacrificeHandler =', 'globalThis.GlyphSacrificeHandler ='), context);
+  vm.runInNewContext(read('core/finite-decimal.js').replace(/^export /gm, ''), context);
   const handler = context.GlyphSacrificeHandler;
   handler.glyphRawRefinementGain = () => gain;
   handler.glyphRefinementGain = () => gain;

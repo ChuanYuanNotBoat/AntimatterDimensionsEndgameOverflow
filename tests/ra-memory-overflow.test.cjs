@@ -46,7 +46,8 @@ test('extreme RM-based Ra memory factor also remains Decimal', () => {
 });
 
 test('Ra multipliers and chunk production are composed via Decimal operations', () => {
-  assert.match(runtime, /res = res\.times\(pet\.memoryProductionMultiplier\)/);
-  assert.match(runtime, /this\.memoryChunks\.add\(newMemoryChunks\.div\(2\)\)\)\.times\(seconds\)\.times\(Ra\.productionPerMemoryChunk\)/);
+  assert.match(runtime, /res = boundedPositiveProduct\(res, pet\.memoryProductionMultiplier\)/);
+  assert.match(runtime, /boundedPositiveSum\(this\.memoryChunks, newMemoryChunks\.div\(2\)\)/);
+  assert.match(runtime, /newMemories = boundedPositiveProduct\(newMemories, Ra\.productionPerMemoryChunk\)/);
   assert.match(runtime, /Decimal\.eq\(pet\.memoryProductionMultiplier, 1\)/);
 });

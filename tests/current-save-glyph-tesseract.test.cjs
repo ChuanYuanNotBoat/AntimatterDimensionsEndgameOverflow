@@ -1,3 +1,4 @@
+const G = require('break_eternity.js');
 'use strict';
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -69,17 +70,18 @@ class StrictLogDecimal {
 const level = new StrictLogDecimal('9.26010770924818e1774');
 function glyphWorld() {
   const code = read('core/secret-formula/reality/glyph-effects.js')
-    .replace(/^import .*;\s*$/gm, '')
+    .replace(/^import\s+[^;]+;\s*/gm, '')
     .replace(/^export const /gm, 'const ')
     + '\nglobalThis.glyphEffectsForTest = glyphEffects; globalThis.combinerForTest = GlyphCombiner;';
   const ctx = {
-    Decimal: StrictLogDecimal, DC: { D0: new StrictLogDecimal(0), D1: new StrictLogDecimal(1) },
+    Slabdrill: { isCursed: false }, Decimal: G, DC: { D0: new G(0), D1: new G(1), BEMAX: new G('10^^9000000000000000') },
     EffarigUnlock: { endgame: { canBeApplied: true } },
-    GlyphAlteration: { sacrificeBoost: () => 1, isAdded: () => false, isEmpowered: () => false },
-    format: value => value instanceof StrictLogDecimal ? `10^${value.log.toFixed(3)}` : String(value),
+    GlyphAlteration: { sacrificeBoost: () => new G(1), isAdded: () => false, isEmpowered: () => false },
+    format: value => String(value),
     formatInt: value => String(value),
     ALTERATION_TYPE: { BOOST: 1, ADDITION: 2, EMPOWER: 3 },
   };
+  vm.runInNewContext(read('core/finite-decimal.js').replace(/^export /gm, ''), ctx);
   vm.runInNewContext(code, ctx, { filename: 'core/secret-formula/reality/glyph-effects.js' });
   return ctx;
 }
@@ -94,35 +96,35 @@ test('all ten previously overflowing glyph effects remain finite Decimal and com
     'effarigachievement', 'effarigforgotten', 'effarigdimensions', 'effarigantimatter', 'timeshardpow'];
   for (const id of ids) {
     const effect = effects[id];
-    const once = effect.effect(level, 8.5);
-    assert.ok(once instanceof StrictLogDecimal, `${id} must be Decimal`);
+    const once = effect.effect(new G('9.26010770924818e1774'), 8.5);
+    assert.ok(once instanceof G, `${id} must be Decimal`);
     assert.ok([once.sign, once.layer, once.mag].every(Number.isFinite), `${id} must stay finite`);
     assert.equal(once.toNumber(), Infinity, `${id} should reproduce the old Number overflow`);
     const combined = effect.combine([once, once]);
-    assert.ok(combined instanceof StrictLogDecimal, `${id} combiner must stay Decimal`);
+    assert.ok(combined instanceof G, `${id} combiner must stay Decimal`);
     assert.ok([combined.sign, combined.layer, combined.mag].every(Number.isFinite), `${id} combined finite`);
     assert.ok(typeof effect.formatEffect(combined) === 'string');
     if (effect.formatSingleEffect) assert.ok(typeof effect.formatSingleEffect(once) === 'string');
-    if (effect.conversion) assert.ok(effect.conversion(combined) instanceof StrictLogDecimal);
+    if (effect.conversion) assert.ok(effect.conversion(combined) instanceof G);
   }
 });
 test('normal-scale glyph exponent and combination retain sum(effects) - n + 1 mechanic', () => {
   const { glyphEffectsForTest: effects } = glyphWorld();
-  const ordinary = effects.timepow.effect(new StrictLogDecimal(100), 8.5);
+  const ordinary = effects.timepow.effect(new G(100), 8.5);
   const expected = Math.pow(100, 0.4) * Math.pow(8.5, 1.2) / 50 + 1;
   assert.ok(Math.abs(ordinary.toNumber() - expected) < 1e-12);
   assert.ok(Math.abs(effects.timepow.combine([ordinary, ordinary]).toNumber() - (2 * expected - 1)) < 1e-11);
 });
 test('cursed dimension conflict no longer feeds Decimal into Number reducer', () => {
   const content = read('core/glyphs/glyph-effects.js');
-  assert.match(content, /const combineFunction = \[GlyphCombiner\.multiply, GlyphCombiner\.multiplyDecimal, GlyphCombiner\.multiplyDecimal\]/);
+  assert.match(content, /const combineFunction = \[GlyphCombiner\.multiplyDecimal, GlyphCombiner\.multiplyDecimal, GlyphCombiner\.multiplyDecimal\]/);
   const { combinerForTest: combiner } = glyphWorld();
-  const combined = combiner.multiplyDecimal([0.8, level]);
-  assert.ok(combined instanceof StrictLogDecimal && Number.isFinite(combined.mag));
+  const combined = combiner.multiplyDecimal([0.8, new G('9.26010770924818e1774')]);
+  assert.ok(combined instanceof G && Number.isFinite(combined.mag));
 });
 test('all introduced Decimal consumers use explicit arithmetic and keep the original save schema', () => {
   const checks = [
-    ['core/dimensions/infinity-dimension.js', /return Decimal\.pow\(new Decimal\(7\)\.add\(getAdjustedGlyphEffect\("infinityrate"\)\)/],
+    ['core/dimensions/infinity-dimension.js', /let base = boundedPositiveSum\(7, getAdjustedGlyphEffect\("infinityrate"\)\)/],
     ['core/dimensions/antimatter-dimension.js', /new Decimal\(getAdjustedGlyphEffect\("effarigantimatter"\)\)[\s\S]*?\.timesEffectsOf\(EndgameMastery\(101\)/],
     ['core/achievements/normal-achievement.js', /new Decimal\(getAdjustedGlyphEffect\("effarigachievement"\)\)/],
     ['core/secret-formula/multiplier-tab/infinity-dimensions.js', /new Decimal\(getAdjustedGlyphEffect\("infinitypow"\)\)\.times/],

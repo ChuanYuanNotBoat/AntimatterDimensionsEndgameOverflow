@@ -58,7 +58,7 @@ for (const run of ['alpha', 'effarig', 'teresa', 'void', 'curse']) {
 
 test('Slabdrill purchase counts cannot produce negative normal cost scaling', () => {
   const context = vm.createContext({ player: { infinityRebuyables: [23, 22, 10] } });
-  vm.runInContext(read('core/secret-formula/infinity/break-infinity-upgrades.js').split('export const')[0], context);
+  vm.runInContext(read('core/secret-formula/infinity/break-infinity-upgrades.js').split('export const')[0].replace(/^import\s+[^;]+;\s*/gm, ''), context);
   for (const [id, maximum] of [[0, 8], [1, 7]]) {
     context.config = { id, maxUpgrades: () => maximum, costIncrease: () => 2, initialCost: () => 1 };
     const upgrade = vm.runInContext('rebuyable(config)', context);

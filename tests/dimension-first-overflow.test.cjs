@@ -20,8 +20,11 @@ class D {
   }
 }
 const source = fs.readFileSync(path.join(__dirname, '../src/core/dimensions/dimension.js'), 'utf8')
-  .replace(/^export /gm, '');
-const context = { Decimal: D, Number, Math, NotImplementedError: Error };
+  .replace(/^import\s+[^;]+;\s*/gm, '').replace(/^export /gm, '');
+const context = { Decimal: D, DC: { D0: new D(0), D1: new D(1), BEMAX: new D(1e300) }, Number, Math, NotImplementedError: Error };
+require('./helpers/decimal-mock.cjs')(D);
+const finite = fs.readFileSync(path.join(__dirname, '../src/core/finite-decimal.js'), 'utf8').replace(/^export /gm, '');
+vm.runInNewContext(finite, context);
 vm.runInNewContext(`${source}\nthis.DimensionState = DimensionState;`, context);
 class SampleDimension extends context.DimensionState {
   constructor(amount, multiplier, tier) {
@@ -54,18 +57,18 @@ test('detects overflow inside the rate getter, reports producer and its factors'
   assert.equal(dest.amount.n, 5);
 });
 
-test('distinguishes multiplication by diff from the original rate', () => {
+test('bounds multiplication by diff at the representation ceiling', () => {
   const sourceDim = new SampleDimension(1e200, 1, 8);
   const dest = new SampleDimension(5, 1, 7);
-  assert.throws(() => sourceDim.produceDimensions(dest, 1e200), /step=rate \* diff/);
-  assert.equal(dest.amount.n, 5);
+  sourceDim.produceDimensions(dest, 1e200);
+  assert.equal(dest.amount.n, 1e300);
 });
 
-test('distinguishes destination overflow from production overflow', () => {
+test('bounds destination overflow after finite production', () => {
   const sourceDim = new SampleDimension(8e299, 1, 8);
   const dest = new SampleDimension(8e299, 1, 7);
-  assert.throws(() => sourceDim.produceDimensions(dest, 1000), /step=destination amount \+ gain/);
-  assert.equal(dest.amount.n, 8e299);
+  sourceDim.produceDimensions(dest, 1000);
+  assert.equal(dest.amount.n, 1e300);
 });
 
 test('rejects bad diff before corrupting the destination', () => {

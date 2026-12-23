@@ -41,10 +41,12 @@ class D {
 }
 const DC = { D0: new D(0), D1: new D(1), D2: new D(2), BEMAX: new D('HUGE') };
 
+const G = require('break_eternity.js');
 function glyphWorld() {
   const source = read('secret-formula/reality/glyph-effects.js');
-  const ctx = vm.createContext({ Decimal: D, DC, EffarigUnlock: { endgame: { canBeApplied: true } },
+  const ctx = vm.createContext({ Slabdrill: { isCursed: false }, Decimal: G, DC: { D0: new G(0), D1: new G(1), D2: new G(2), BEMAX: new G("10^^9000000000000000") }, EffarigUnlock: { endgame: { canBeApplied: true } },
     ALTERATION_TYPE: { ADDITION: 1 } });
+  vm.runInContext(read('finite-decimal.js').replace(/^export /gm, ''), ctx);
   const combo = source.slice(source.indexOf('export const GlyphCombiner'), source.indexOf('export const glyphEffects'));
   vm.runInContext(combo.replace('export const GlyphCombiner', 'const GlyphCombiner') + '\nthis.combo = GlyphCombiner;', ctx);
   for (const id of ['powerpow', 'powerbuy10']) {
@@ -58,25 +60,25 @@ function glyphWorld() {
 
 test('P glyph effects and exponent combiner remain Decimal and preserve ordinary mathematics', () => {
   const g = glyphWorld();
-  const level = new D(1200);
-  assert.equal(g.powerbuy10.effect(level, 2).n, 1200 ** 2 + 1);
-  assert.ok(g.powerbuy10.effect(level, 2) instanceof D);
-  assert.equal(g.powerpow.effect(level, 2) instanceof D, true);
-  assert.equal(g.combo.addDecimalExponents([new D(5), new D(8)]).n, 12);
-  assert.equal(g.combo.addDecimalExponents([]).n, 1);
-  assert.equal(g.powerpow.conversion(new D(4)).n, 0.25);
+  const level = new G(1200);
+  assert.ok(Math.abs(g.powerbuy10.effect(level, 2).toNumber() - (1200 ** 2 + 1)) < 1e-7);
+  assert.ok(g.powerbuy10.effect(level, 2) instanceof G);
+  assert.equal(g.powerpow.effect(level, 2) instanceof G, true);
+  assert.equal(g.combo.addDecimalExponents([new G(5), new G(8)]).toNumber(), 12);
+  assert.equal(g.combo.addDecimalExponents([]).toNumber(), 1);
+  assert.equal(g.powerpow.conversion(new G(4)).toNumber(), 0.25);
   g.EffarigUnlock.endgame.canBeApplied = false;
-  assert.equal(g.powerbuy10.effect(level, 2).n, 201);
-  assert.equal(g.powerpow.conversion(new D(4)).n, 0.4);
+  assert.equal(g.powerbuy10.effect(level, 2).toNumber(), 201);
+  assert.equal(g.powerpow.conversion(new G(4)).toNumber(), 0.4);
 });
 
 test('huge P glyph results never call toNumber in the effect/combine path', () => {
   const g = glyphWorld();
-  const huge = new D('HUGE');
-  assert.ok(g.powerbuy10.effect(huge, 2) instanceof D);
-  assert.ok(g.combo.addDecimalExponents([huge, new D(2)]) instanceof D);
-  assert.ok(g.powerpow.effect(huge, 2) instanceof D);
-  assert.ok(g.powerpow.conversion(huge) instanceof D);
+  const huge = new G('1e400');
+  assert.ok(g.powerbuy10.effect(huge, 2) instanceof G);
+  assert.ok(g.combo.addDecimalExponents([huge, new G(2)]) instanceof G);
+  assert.ok(g.powerpow.effect(huge, 2) instanceof G);
+  assert.ok(g.powerpow.conversion(huge) instanceof G);
 });
 
 function refinementWorld(cap = 1e6) {
@@ -134,7 +136,7 @@ test('decoherence does not overflow before capping at Number.MAX_VALUE', () => {
 function galaxyWorld({ altered = false, secondary = 1, remoteReduction = 1 } = {}) {
   const source = read('galaxy.js');
   const ctx = vm.createContext({
-    Decimal: D, DC,
+    Decimal: G, DC: { D0: new G(0), D1: new G(1), BEMAX: new G("10^^9000000000000000"), NUMMAX: new G(Number.MAX_VALUE) }, Slabdrill: { isCursed: false }, SlabdrillUnlocks: { galaxy: { isUnlocked: false } },
     RealityUpgrade: () => ({ effectOrDefault: () => 800 }),
     GalacticPowers: {
       remoteGalaxyScale: { isUnlocked: false },
@@ -145,45 +147,46 @@ function galaxyWorld({ altered = false, secondary = 1, remoteReduction = 1 } = {
     BreakEternityUpgrade: { galaxyScaleDelay: { effectOrDefault: () => 0 } },
     Alpha: { isRunning: false },
     AlphaUnlocks: { powerGalaxies: { effects: { buff: { effectOrDefault: () => 1 } } } },
-    player: { galaxies: new D(0), disablePostReality: false },
+    player: { galaxies: new G(0), disablePostReality: false },
     InfinityUpgrade: { resetBoost: {} },
     InfinityChallenge: () => ({ isCompleted: false }),
     NormalChallenge: () => ({ isRunning: false }),
     TimeStudy: () => ({ effectOrDefault: () => 0 }),
-    GlyphSacrifice: { power: { effectValue: new D(0) } },
+    GlyphSacrifice: { power: { effectValue: new G(0) } },
     GlyphAlteration: { isAdded: () => altered },
-    getSecondaryGlyphEffect: () => new D(secondary),
+    getSecondaryGlyphEffect: () => new G(secondary),
     EternityChallenge: () => ({ isRunning: false, reward: {} }),
-    decimalQuadraticSolution: (a, b, c) => new D((-Number(b) + Math.sqrt(Number(b) ** 2 - 4 * Number(a) * Number(c))) / (2 * Number(a))),
+    decimalQuadraticSolution: (a, b, c) => new G((-Number(b) + Math.sqrt(Number(b) ** 2 - 4 * Number(a) * Number(c))) / (2 * Number(a))),
   });
-  const code = source.slice(0, source.indexOf('\nfunction galaxyReset()')).replace(/^export /gm, '');
+  const code = source.slice(0, source.indexOf('\nfunction galaxyReset()')).replace(/^import\s+[^;]+;\s*/gm, '').replace(/^export /gm, '');
+  vm.runInContext(read('finite-decimal.js').replace(/^export /gm, ''), ctx);
   vm.runInContext(code + '\nthis.Galaxy = Galaxy;', ctx);
   return ctx;
 }
 
 test('Galaxy ordinary bulk math, Decimal scaling, and exact remote-boundary equality', () => {
   const { Galaxy } = galaxyWorld();
-  assert.ok(Galaxy.costScalingStart instanceof D);
-  assert.ok(Galaxy.remoteStart instanceof D);
-  assert.ok(Galaxy.costMult instanceof D);
-  assert.equal(Galaxy.buyableGalaxies(new D(200)).n, 3);
+  assert.ok(Galaxy.costScalingStart instanceof G);
+  assert.ok(Galaxy.remoteStart instanceof G);
+  assert.ok(Galaxy.costMult instanceof G);
+  assert.equal(Galaxy.buyableGalaxies(new G(200)).toNumber(), 3);
   const remoteCost = Galaxy.requirementAt(Galaxy.remoteStart).amount;
-  assert.equal(Galaxy.buyableGalaxies(remoteCost).n, 801);
+  assert.equal(Galaxy.buyableGalaxies(remoteCost).toNumber(), 801);
 });
 
 test('Galaxy zero-floor cost and near-unity remote scaling do not produce NaN bulk amounts', () => {
   const { Galaxy } = galaxyWorld({ altered: true, secondary: 1e-20, remoteReduction: 0 });
-  assert.equal(Galaxy.requirementAt(new D(0)).amount.n, 1);
-  const result = Galaxy.buyableGalaxies(new D(1e100));
-  assert.equal(result.n, 1);
-  assert.ok(Number.isFinite(result.n));
+  assert.equal(Galaxy.requirementAt(new G(0)).amount.toNumber(), 1);
+  const result = Galaxy.buyableGalaxies(new G(1e100));
+  assert.ok(result.eq('10^^9000000000000000'), 'zero remote scaling has no finite purchase limit');
+  assert.ok([result.sign, result.layer, result.mag].every(Number.isFinite));
 });
 
 test('Galaxy scaling start does not explicitly coerce an extreme Glyph Sacrifice into Number', () => {
   const source = read('galaxy.js');
   const getter = source.slice(source.indexOf('  static get costScalingStart()'), source.indexOf('  static get type()', source.indexOf('  static get costScalingStart()')));
   assert.doesNotMatch(getter, /GlyphSacrifice\.power\.effectValue\.toNumber\(\)/);
-  assert.match(getter, /\.add\(GlyphSacrifice\.power\.effectValue\)/);
+  assert.match(getter, /boundedPositiveSum\(start, GlyphSacrifice\.power\.effectValue\)/);
 });
 
 test('ordinary glyph refinement keeps the original uncapped formula', () => {

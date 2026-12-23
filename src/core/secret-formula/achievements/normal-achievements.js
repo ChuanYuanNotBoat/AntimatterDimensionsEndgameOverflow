@@ -314,8 +314,7 @@ export const normalAchievements = [
       return `Have ${player.universes.current === 2 ? "matter" : "antimatter"} per second exceed your current ${player.universes.current === 2 ? "matter" : "antimatter"}
       for ${formatInt(30)} consecutive seconds.`;
     },
-    checkRequirement: () => AchievementTimers.marathon1
-      .check(Currency.antimatter.productionPerSecond.gt(Currency.antimatter.value), 30),
+    checkRequirement: () => AchievementTimers.marathon1.time.gte(30),
     checkEvent: GAME_EVENT.GAME_TICK_AFTER,
     progress: () => Achievement(44).isUnlocked ? DC.D1 : Decimal.clamp(new Decimal(AchievementTimers.marathon1.time).div(30), 0, 1)
   },

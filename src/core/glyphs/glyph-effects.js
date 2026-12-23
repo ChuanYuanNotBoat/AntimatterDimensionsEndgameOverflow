@@ -132,6 +132,8 @@ export function getActiveGlyphEffects() {
   const conflictingEffects = ["realitygalaxies", "effarigdimensions", "timeEP"];
   const combineFunction = [GlyphCombiner.multiplyDecimal, GlyphCombiner.multiplyDecimal, GlyphCombiner.multiplyDecimal];
   for (let i = 0; i < cursedEffects.length; i++) {
+    // The additional EP exponent uses the original Time Glyph multiplier.
+    if (conflictingEffects[i] === "timeEP" && GlyphAlteration.isAdded("time")) continue;
     if (effectNames.includes(cursedEffects[i]) && effectNames.includes(conflictingEffects[i])) {
       const combined = combineFunction[i]([getAdjustedGlyphEffect(cursedEffects[i]),
         getAdjustedGlyphEffect(conflictingEffects[i])]);

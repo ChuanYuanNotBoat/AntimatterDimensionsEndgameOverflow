@@ -30,7 +30,7 @@ export const MachineHandler = {
   },
 
   get isIMUnlocked() {
-    return Currency.realityMachines.value.gte(this.hardcapRM) || Currency.imaginaryMachines.gt(0);
+    return Currency.imaginaryMachines.gt(0) || Currency.realityMachines.value.gte(this.hardcapRM);
   },
 
   get baseIMCap() {
@@ -109,7 +109,7 @@ export const MachineHandler = {
   },
 
   get isDMUnlocked() {
-    return Currency.imaginaryMachines.value.gte(this.hardcapIM) || Currency.dualMachines.gt(0);
+    return Currency.dualMachines.gt(0) || Currency.imaginaryMachines.value.gte(this.hardcapIM);
   },
 
   get baseDMCap() {

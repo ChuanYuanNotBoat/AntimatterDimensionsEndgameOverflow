@@ -38,13 +38,17 @@ class D {
   static min(a, b) { return new D(Math.min(new D(a).n, new D(b).n)); }
 }
 
+require('./helpers/decimal-mock.cjs')(D);
+
+require('./helpers/decimal-mock.cjs')(D);
+
 function world() {
   const context = { Decimal: D, DC: { D0: new D(0), D1: new D(1), BEMAX: new D(CAP) }, Math, Number, Error };
   const bounded = read('finite-decimal.js').replace(/^export /gm, '');
   vm.runInNewContext(bounded + '\nglobalThis.bounds = { boundedPositivePower, boundedPositiveProduct, boundedPositiveSum };', context);
   Object.assign(context, context.bounds);
   const checks = read('dimensions/dimension.js');
-  const prefix = checks.slice(0, checks.indexOf('export class DimensionState')).replace(/^export /gm, '');
+  const prefix = checks.slice(0, checks.indexOf('export class DimensionState')).replace(/^import\s+[^;]+;\s*/gm, '').replace(/^export /gm, '');
   vm.runInNewContext(prefix + '\nglobalThis.assertDimensionFinite = assertDimensionFinite;', context);
   const idSource = read('dimensions/infinity-dimension.js');
   const purchaseStart = idSource.indexOf('  get purchaseCap() {');
@@ -96,6 +100,9 @@ test('an independently nonfinite Continuum multiplier reports its source', () =>
 function factorWorld({ dark = 100, exponent = 2, sing = 1, charge = 2, active = true } = {}) {
   const { context } = world();
   context.Pelle = { isDoomed: false };
+  context.Slabdrill = { isCursed: false };
+  context.player.universes = { current: 0 };
+  context.NormalChallenge = () => ({ chargedEffect: 1 });
   context.PelleDestructionUpgrade = { continuumBuff: { canBeApplied: false } };
   context.Currency = { darkMatter: { max: new D(dark) } };
   context.SingularityMilestone = {

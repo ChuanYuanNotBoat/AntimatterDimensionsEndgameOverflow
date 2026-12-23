@@ -1,4 +1,5 @@
 import { boundedPositivePower, boundedPositiveSum } from "../../finite-decimal";
+import { textRef } from "../../../i18n/text-ref";
 
 const rebuyable = props => {
   props.cost = () => getHybridCostScaling(
@@ -196,9 +197,9 @@ export const imaginaryUpgrades = [
     // - Purchasing any ID (edge case: this is acceptable for ID2-8 inside EC2 or EC10)
     // - Purchasing any TD with any amount of EC7 completions (edge case: acceptable within EC1 or EC10)
     // - Entering EC7 with any amount of purchased TD
-    description: () => `${
-      Pelle.isDoomed ? "Unlock" : `Convert ${player.universes.current === 2 ? "Matter" : "Antimatter"} Dimensions to Continuum and unlock`
-    } Lai'tela, Celestial of Dimensions`,
+    description: () => textRef(Pelle.isDoomed ? "imaginary.upgrade.fabrication.unlock"
+      : player.universes.current === 2 ? "imaginary.upgrade.fabrication.matter"
+        : "imaginary.upgrade.fabrication.antimatter"),
   },
   {
     name: "Massless Momentum",

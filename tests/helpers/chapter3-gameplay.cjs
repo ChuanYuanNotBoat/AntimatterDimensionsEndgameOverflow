@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const Decimal = require('break_eternity.js');
 const read = name => fs.readFileSync(path.join(__dirname, '../../src', name), 'utf8').replace(/\r\n/g, '\n');
-const source = name => read(name).replace(/^import\s+[^;]+;\n/gm, '').replace(/^export /gm, '');
+const source = name => read(name).replace(/^import\s+[^;]+;\s*/gm, '').replace(/^export /gm, '');
 function setup() {
   const DC = Object.fromEntries([['D0',0],['D1',1],['D2',2],['D3',3],['E1',10],['E3',1000],
     ['NUMMAX',Number.MAX_VALUE],['E9E15','1e9000000000000000'],['BEMAX','10^^9000000000000000']].map(([k,v]) => [k,new Decimal(v)]));

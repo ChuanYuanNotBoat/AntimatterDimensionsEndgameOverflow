@@ -39,14 +39,17 @@ class D {
   static min(a,b) { return new D(Math.min(new D(a).n, new D(b).n)); }
 }
 
+require('./helpers/decimal-mock.cjs')(D);
+
 function idWorld({ amount, multiplier, diff = 1000, dest = 0, ec7 = false }) {
-  const context = { Decimal: D, DC: { D0: new D(0), D1: new D(1), BEMAX: new D(CAP) }, Number, Math, Error };
+  const context = { Decimal: D, DC: { D0: new D(0), D1: new D(1), BEMAX: new D(CAP) }, Number, Math, Error,
+    Slabdrill: { isCursed: false }, player: { compression: { active: false }, universes: { current: 0 } } };
   const boundedSource = read('finite-decimal.js').replace(/^export /gm, '');
   vm.runInNewContext(boundedSource +
     '\nglobalThis.bounds = { boundedPositiveProduct, boundedPositiveSum };', context);
   const checkSource = read('dimensions/dimension.js');
   const helper = checkSource.slice(0, checkSource.indexOf('export class DimensionState'))
-    .replace('export function assertDimensionFinite', 'function assertDimensionFinite');
+    .replace(/^import\s+[^;]+;\s*/gm, '').replace('export function assertDimensionFinite', 'function assertDimensionFinite');
   vm.runInNewContext(helper + '\nglobalThis.check = assertDimensionFinite;', context);
   Object.assign(context, {
     boundedPositiveProduct: context.bounds.boundedPositiveProduct,
@@ -54,7 +57,7 @@ function idWorld({ amount, multiplier, diff = 1000, dest = 0, ec7 = false }) {
     assertDimensionFinite: context.check,
     EternityChallenge: id => ({ isRunning: id === 7 && ec7 }),
     Laitela: { isRunning: false },
-    player: { disablePostReality: false },
+    player: { disablePostReality: false, compression: { active: false }, universes: { current: 0 } },
     Tickspeed: { perSecond: new D(10) },
     getGameSpeedupForDisplay: () => 2,
   });

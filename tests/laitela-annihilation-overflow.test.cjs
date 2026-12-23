@@ -38,6 +38,10 @@ class D {
   static clamp(x, min, max) { return new D(Math.min(Math.max(new D(x).n, new D(min).n), new D(max).n)); }
 }
 
+require('./helpers/decimal-mock.cjs')(D);
+
+require('./helpers/decimal-mock.cjs')(D);
+
 function world({ dark = 100, current = 10, imaginary = 2, pack = false, milestone = false } = {}) {
   let stored = new D(current);
   let resets = 0;
